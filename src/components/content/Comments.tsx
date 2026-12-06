@@ -67,10 +67,12 @@ function Comment({ c, type, id, onChanged, onReply, replyTo, depth }: { c: Comme
   const seen = useSeen<HTMLDivElement>(`${PAGE[type]}/${id}#c-${c.id}`);
   return (
     <div className={`comment ${depth ? "reply" : ""}`} id={`c-${c.id}`} ref={seen}>
-      <Avatar user={c.author} size={depth ? 28 : 34} presence />
+      <Avatar user={c.author} size={depth ? 28 : 34} presence className="comment-face" />
       <div className="comment-main">
         <div className="comment-bubble">
           <div className="comment-head">
+            {/* (on a phone or a tablet the face is here, by the name, and the text runs under it) */}
+            <Avatar user={c.author} size={depth ? 24 : 28} presence className="comment-face-in" />
             <UserLink user={c.author} />
             <span className="tiny faint">
               <Time t={c.createdAt} />
@@ -126,7 +128,7 @@ function Comment({ c, type, id, onChanged, onReply, replyTo, depth }: { c: Comme
         ))}
         {replyTo === c.id ? (
           <div className="comment reply">
-            <Avatar user={me!} size={28} />
+            <Avatar user={me!} size={28} className="comment-face" />
             <div className="comment-main">
               <CommentBox
                 placeholder={t("Answer {name}…", { name: c.author.name })}
@@ -189,7 +191,7 @@ export function Comments({ type, id, initial, locked = false, onCount, people = 
           <p className="small muted">{t("Comments are closed.")}</p>
         ) : (
           <div className="comment">
-            <Avatar user={me} size={34} />
+            <Avatar user={me} size={34} className="comment-face" />
             <div className="comment-main">
               <CommentBox
                 placeholder={t(list && !list.length ? "Be the first to comment…" : "Write a comment…")}
