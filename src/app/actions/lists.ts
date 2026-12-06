@@ -16,7 +16,7 @@ export async function createListAction(input: ListInput) {
     on();
     if (getSettings().canCreate.lists === "mods" && !u.isMod) throw new UserError("Only moderators can make lists.");
     const id = createList(u, input);
-    revalidatePath("/lists");
+    revalidatePath("/polls");
     return id;
   });
 }
@@ -34,7 +34,7 @@ export async function deleteListAction(id: number) {
   return act((u) => {
     on();
     deleteList(u, Number(id));
-    revalidatePath("/lists");
+    revalidatePath("/polls");
     return true;
   });
 }

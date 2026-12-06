@@ -28,7 +28,7 @@ export function ListDetail({ list: initial }: { list: ListView }) {
   const toast = useToast();
   const router = useRouter();
   const { confirm, node } = useConfirm();
-  const { l, setL, refresh } = useListView(initial, () => router.push("/lists"));
+  const { l, setL, refresh } = useListView(initial, () => router.push("/polls?kind=lists"));
   const [comments, setComments] = useState(initial.comments);
   const filledCount = l.rowList.filter((r) => Object.keys(r.cells).length).length;
 
@@ -101,7 +101,7 @@ export function ListDetail({ list: initial }: { list: ListView }) {
                     confirm(t("Delete “{title}” and everything written in it?", { title: l.title }), t("Delete"), async () => {
                       const r = await deleteListAction(l.id);
                       if (!r.ok) return toast(r.error, { kind: "err" });
-                      router.push("/lists");
+                      router.push("/polls?kind=lists");
                       router.refresh();
                     })
                   }

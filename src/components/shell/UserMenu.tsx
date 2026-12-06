@@ -26,7 +26,8 @@ export function showFeedWidth(px: number) {
 }
 /**
  * The page's middle, the part the slider sets (data-middle): the front page's feed, the chat's room,
- * a forum's, polls' and lists' pages. None: no slider here.
+ * a forum's pages, a poll's or a list's, and the polls page's columns (polls and lists side by side,
+ * each a middle of its own). None: no slider here.
  */
 const middle = () => document.querySelector<HTMLElement>("[data-middle]");
 /** What the middle is now (to start the slider at, when it's as it comes). */
@@ -35,9 +36,11 @@ export const feedWidthNow = () => cleanFeedWidth(middle()?.getBoundingClientRect
 function feedWidthMax() {
   const m = middle();
   const around = m?.closest<HTMLElement>(".chat-shell, .page");
+  // (middles side by side all grow with it)
+  const n = around?.querySelectorAll("[data-middle]").length || 1;
   // (its side columns and the gaps: what the page is wider than the middle)
-  const sides = m && around ? Math.max(0, around.getBoundingClientRect().width - m.getBoundingClientRect().width) : 0;
-  const room = document.documentElement.clientWidth - 32 - sides;
+  const sides = m && around ? Math.max(0, around.getBoundingClientRect().width - n * m.getBoundingClientRect().width) : 0;
+  const room = (document.documentElement.clientWidth - 32 - sides) / n;
   return Math.max(FEED_WIDTH.min, Math.min(FEED_WIDTH.max, Math.floor(room / FEED_WIDTH.step) * FEED_WIDTH.step));
 }
 
