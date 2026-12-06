@@ -424,7 +424,8 @@ a.cat-last:hover .cat-last-title {
   padding-top: 8px;
   border-top: 1px solid var(--line);
 }
-@media (max-width: 700px) {
+/* phones and tablets: the author in a row on top, the post the card's whole width */
+@media (max-width: 1060px) {
   .forum-post {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -1001,6 +1001,35 @@ a.list-card-title:hover {
 .comment:target > .comment-main > .comment-bubble {
   box-shadow: 0 0 0 2px var(--accent-2);
 }
+.comment-face-in {
+  display: none;
+}
+/* phones and tablets: the face moves into the bubble, by the name, and the text runs the bubble's
+   whole width under it. Answers aren't pushed in (a line down their left says they're answers), and
+   the boxes to write in have no face beside them, so they get the whole width too */
+@media (max-width: 1060px) {
+  .comment > .comment-face {
+    display: none;
+  }
+  .comment-face-in {
+    display: inline-grid;
+  }
+  .comment-head {
+    margin-bottom: 4px;
+  }
+  .comment.reply > .comment-main > .comment-bubble {
+    box-shadow: inset 3px 0 0 var(--line-strong);
+  }
+  .comment.reply:target > .comment-main > .comment-bubble {
+    box-shadow:
+      inset 3px 0 0 var(--line-strong),
+      0 0 0 2px var(--accent-2);
+  }
+  .comments .ed-foot {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+}
 
 /* polls */
 .poll-q {
