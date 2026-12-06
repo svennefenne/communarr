@@ -2,18 +2,19 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { ListChecks, Vote } from "lucide-react";
+import { ListChecks, Plus, Vote } from "lucide-react";
 import { useT } from "@/components/app/AppProvider";
 
 export type PlKind = "polls" | "lists";
 
 /**
- * The polls page's tabs and what's under them: polls and lists side by side, each as wide as the
- * middle (as far as the screen goes); on a phone or a tablet one at a time, with a switch between
- * them (kept in the address, so the tabs, a reload and Back keep it). One of them alone (the other
- * switched off): just that, and no switch.
+ * Polls and lists side by side (the polls page, a group's tab), with the polls page's tabs over
+ * both. Where they have too little room for two columns (a phone, a tablet, a group's tab beside its
+ * side column on a smaller screen), one at a time with a switch between them (kept in the address, so
+ * the tabs, a reload and Back keep it). One of them alone (the other switched off): just that, and no
+ * switch.
  */
-export function PollsAndLists({ tabs, tab, start, polls, lists, counts }: { tabs: { id: string; label: string; n?: number }[]; tab: string; start: PlKind; polls?: ReactNode; lists?: ReactNode; counts: Record<PlKind, number> }) {
+export function PollsAndLists({ tabs, tab, start, polls, lists, counts }: { tabs?: { id: string; label: string; n?: number }[]; tab?: string; start: PlKind; polls?: ReactNode; lists?: ReactNode; counts: Record<PlKind, number> }) {
   const t = useT();
   const [kind, setKind] = useState<PlKind>(start);
   const both = !!polls && !!lists;
@@ -26,7 +27,7 @@ export function PollsAndLists({ tabs, tab, start, polls, lists, counts }: { tabs
   };
   const href = (id: string) => `/polls?tab=${id}${both && kind === "lists" ? "&kind=lists" : ""}`;
   return (
-    <>
+    <div className="pl-wrap">
       {both ? (
         <div className="pl-switch" role="radiogroup" aria-label={t("Polls or lists")}>
           {(["polls", "lists"] as const).map((k) => (
@@ -36,18 +37,38 @@ export function PollsAndLists({ tabs, tab, start, polls, lists, counts }: { tabs
           ))}
         </div>
       ) : null}
-      <nav className="tabs">
-        {tabs.map((x) => (
-          <Link key={x.id} href={href(x.id)} className={tab === x.id ? "active" : ""} aria-current={tab === x.id ? "page" : undefined}>
-            {x.label}
-            {x.n ? <span className="n">{x.n}</span> : null}
-          </Link>
-        ))}
-      </nav>
+      {tabs ? (
+        <nav className="tabs">
+          {tabs.map((x) => (
+            <Link key={x.id} href={href(x.id)} className={tab === x.id ? "active" : ""} aria-current={tab === x.id ? "page" : undefined}>
+              {x.label}
+              {x.n ? <span className="n">{x.n}</span> : null}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
       <div className="pl-cols" data-show={kind}>
         {polls}
         {lists}
       </div>
-    </>
+    </div>
+  );
+}
+
+/** A column's name, how many, and New (one at a time, just New: the switch names them) */
+export function PlColumnHead({ kind, n, add }: { kind: PlKind; n: number; add?: { href: string; label: string } | null }) {
+  const t = useT();
+  return (
+    <div className="pl-col-h">
+      <span className={`kind-icon ${kind === "polls" ? "poll" : "list"}`}>{kind === "polls" ? <Vote size={18} /> : <ListChecks size={18} />}</span>
+      <h2>{t(kind === "polls" ? "Polls" : "Lists")}</h2>
+      <span className="pl-n">{n}</span>
+      <span className="grow" />
+      {add ? (
+        <Link href={add.href} className="btn btn-sm">
+          <Plus size={14} /> {add.label}
+        </Link>
+      ) : null}
+    </div>
   );
 }

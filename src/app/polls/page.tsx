@@ -8,7 +8,7 @@ import { getList, listLists } from "@/lib/lists";
 import { getSettings } from "@/lib/settings";
 import { PollCard } from "@/components/feed/PollCard";
 import { ListCardView } from "@/components/lists/ListCard";
-import { PollsAndLists } from "@/components/polls/PollsAndLists";
+import { PlColumnHead, PollsAndLists } from "@/components/polls/PollsAndLists";
 import { pollsAndLists } from "@/components/shell/nav";
 import { Empty } from "@/components/ui/ui";
 
@@ -53,7 +53,7 @@ export default async function PollsPage({ searchParams }: { searchParams: Promis
 
   const pollsCol = hasPolls ? (
     <section className="pl-col polls" data-middle={both || undefined}>
-      {both ? <ColumnHead kind="polls" title={t("Polls")} n={polls.length} add={canPoll ? t("New poll") : null} /> : null}
+      {both ? <PlColumnHead kind="polls" n={polls.length} add={canPoll ? { href: "/polls/new", label: t("New poll") } : null} /> : null}
       <div className="stack loose">
         {polls.map((p) => (
           <PollCard key={p.id} poll={p} />
@@ -72,7 +72,7 @@ export default async function PollsPage({ searchParams }: { searchParams: Promis
   ) : undefined;
   const listsCol = hasLists ? (
     <section className="pl-col lists" data-middle={both || undefined}>
-      {both ? <ColumnHead kind="lists" title={t("Lists")} n={lists.length} add={canList ? t("New list") : null} /> : null}
+      {both ? <PlColumnHead kind="lists" n={lists.length} add={canList ? { href: "/lists/new", label: t("New list") } : null} /> : null}
       <div className="stack loose">
         {lists.map((l) => (
           <ListCardView key={l.id} list={l} view={whole.get(l.id) ?? undefined} />
@@ -125,19 +125,3 @@ export default async function PollsPage({ searchParams }: { searchParams: Promis
   );
 }
 
-/** A column's name, how many, and New (on a phone or a tablet just New: the switch names them) */
-function ColumnHead({ kind, title, n, add }: { kind: "polls" | "lists"; title: string; n: number; add: string | null }) {
-  return (
-    <div className="pl-col-h">
-      <span className={`kind-icon ${kind === "polls" ? "poll" : "list"}`}>{kind === "polls" ? <Vote size={18} /> : <ListChecks size={18} />}</span>
-      <h2>{title}</h2>
-      <span className="pl-n">{n}</span>
-      <span className="grow" />
-      {add ? (
-        <Link href={kind === "polls" ? "/polls/new" : "/lists/new"} className="btn btn-sm">
-          <Plus size={14} /> {add}
-        </Link>
-      ) : null}
-    </div>
-  );
-}

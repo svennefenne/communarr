@@ -576,6 +576,8 @@ const sv: Record<string, string> = {
   "Waiting for you": "Väntar på dig",
   "Lists don't close: they're all under Open.": "Listor stängs inte: alla finns under Öppna.",
   "Polls or lists": "Omröstningar eller listor",
+  "New list in {name}": "Ny lista i {name}",
+  "No lists in this group yet": "Inga listor i den här gruppen än",
 };
 
 export default sv;

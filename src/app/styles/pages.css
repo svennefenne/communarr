@@ -450,10 +450,15 @@ a.cat-last:hover .cat-last-title {
   }
 }
 
-/* ── Polls and lists, one page: side by side (each column a middle, as wide as it's set: feed.css),
-   on a phone or a tablet one at a time with a switch between them ── */
+/* ── Polls and lists side by side (the polls page, where each column is a middle, as wide as it's
+   set: feed.css; a group's tab). With too little room for two, one at a time with a switch between
+   them: by the room they have (a group's tab has its side column beside it), not the screen ── */
 .pl-page {
   --pl-gap: 24px;
+}
+.pl-wrap {
+  --pl-gap: 24px;
+  container-type: inline-size;
 }
 .pl-cols {
   display: grid;
@@ -495,7 +500,7 @@ a.cat-last:hover .cat-last-title {
 .pl-switch {
   display: none;
 }
-@media (max-width: 1060px) {
+@container (max-width: 759px) {
   .pl-cols {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -542,13 +547,13 @@ a.cat-last:hover .cat-last-title {
     opacity: 0.8;
   }
   /* (the switch names them: a column's head is just its New) */
-  .pl-col-h {
+  .pl-cols:not(:has(> :only-child)) .pl-col-h {
     justify-content: flex-end;
   }
-  .pl-col-h > :not(.btn) {
+  .pl-cols:not(:has(> :only-child)) .pl-col-h > :not(.btn) {
     display: none;
   }
-  .pl-col-h:not(:has(.btn)) {
+  .pl-cols:not(:has(> :only-child)) .pl-col-h:not(:has(.btn)) {
     display: none;
   }
 }
