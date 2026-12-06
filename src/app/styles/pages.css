@@ -451,6 +451,114 @@ a.cat-last:hover .cat-last-title {
   }
 }
 
+/* ── Polls and lists side by side (the polls page, where each column is a middle, as wide as it's
+   set: feed.css; a group's tab). With too little room for two, one at a time with a switch between
+   them: by the room they have (a group's tab has its side column beside it), not the screen ── */
+.pl-page {
+  --pl-gap: 24px;
+}
+.pl-wrap {
+  --pl-gap: 24px;
+  container-type: inline-size;
+}
+.pl-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--pl-gap);
+  align-items: start;
+}
+.pl-cols:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pl-col {
+  min-width: 0;
+}
+.pl-col-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  margin: 0 2px 12px;
+}
+.pl-col-h .kind-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+.pl-col-h h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-strong);
+}
+.pl-n {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--accent-2);
+}
+.pl-switch {
+  display: none;
+}
+@container (max-width: 759px) {
+  .pl-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pl-cols[data-show="polls"] > .pl-col.lists,
+  .pl-cols[data-show="lists"] > .pl-col.polls {
+    display: none;
+  }
+  .pl-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 4px;
+    margin-bottom: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+  }
+  .pl-switch button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 40px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: calc(var(--radius-sm) - 2px);
+    background: none;
+    color: var(--muted);
+    font-weight: 800;
+    font-size: 0.78rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .pl-switch button:hover {
+    color: var(--text);
+  }
+  .pl-switch button.on {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .pl-switch button.on .pl-n {
+    color: inherit;
+    opacity: 0.8;
+  }
+  /* (the switch names them: a column's head is just its New) */
+  .pl-cols:not(:has(> :only-child)) .pl-col-h {
+    justify-content: flex-end;
+  }
+  .pl-cols:not(:has(> :only-child)) .pl-col-h > :not(.btn) {
+    display: none;
+  }
+  .pl-cols:not(:has(> :only-child)) .pl-col-h:not(:has(.btn)) {
+    display: none;
+  }
+}
+
 /* ── Polls ── */
 .poll-edit-row {
   display: flex;

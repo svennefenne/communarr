@@ -570,6 +570,14 @@ const sv: Record<string, string> = {
   "{n} are someone else's": "{n} är andras",
   "Each avatar is one member's at a time.": "Varje avatar kan bara en medlem ha åt gången.",
   "{name} already has that picture: choose another one.": "{name} har redan den bilden: välj en annan.",
+  // polls and lists, one page
+  "Polls & lists": "Omröstningar & listor",
+  "Ask everyone · fill in together": "Fråga alla · fyll i tillsammans",
+  "Waiting for you": "Väntar på dig",
+  "Lists don't close: they're all under Open.": "Listor stängs inte: alla finns under Öppna.",
+  "Polls or lists": "Omröstningar eller listor",
+  "New list in {name}": "Ny lista i {name}",
+  "No lists in this group yet": "Inga listor i den här gruppen än",
 };
 
 export default sv;

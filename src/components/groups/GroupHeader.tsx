@@ -10,9 +10,10 @@ import { Avatar } from "@/components/ui/Avatar";
 import { PeoplePicker } from "@/components/ui/PeoplePicker";
 import { useConfirm } from "@/components/ui/ui";
 import { PRIVACY } from "./privacy";
+import { pollsAndLists } from "@/components/shell/nav";
 import { cancelRequestAction, inviteToGroupAction, joinGroupAction, leaveGroupAction } from "@/app/actions/groups";
 
-export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features: { calendar: boolean; polls: boolean; chat: boolean }; games?: number }) {
+export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features: { calendar: boolean; polls: boolean; lists: boolean; chat: boolean }; games?: number }) {
   const toast = useToast();
   const t = useT();
   const router = useRouter();
@@ -23,10 +24,12 @@ export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features
   const P = PRIVACY[g.privacy];
   const Icon = P.icon;
   const base = `/groups/${g.slug}`;
+  // (its polls and lists, together: named after what's switched on)
+  const pl = pollsAndLists(features);
   const tabs = [
     [base, t("Posts")],
     ...(features.calendar ? [[`${base}/events`, t("Events")]] : []),
-    ...(features.polls ? [[`${base}/polls`, t("Polls")]] : []),
+    ...(pl ? [[`${base}/polls`, t(pl.label)]] : []),
     [`${base}/members`, `${t("Members")} · ${g.memberCount}`],
     // (the games its members own on BoardGameGeek: where the group has a game shelf and any of them has linked theirs)
     ...(games ? [[`${base}/games`, `${t("Game shelf")} · ${games}`]] : []),

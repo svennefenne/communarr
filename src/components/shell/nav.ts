@@ -9,6 +9,19 @@ export interface Section {
   exact?: boolean;
   /** in the header, its icon instead of its name (the name still said to screen readers, and on hover) */
   iconOnly?: boolean;
+  /** other pages that are its too (theirs and the ones under them) */
+  also?: string[];
+}
+
+/** Polls and lists: one place, on the polls page (the lists page leads there), shown while either is on. */
+const POLLS_LISTS: Section = { href: "/polls", label: "Polls & lists", icon: Vote, also: ["/lists"] };
+
+/** The place for polls and lists, named after what's switched on (null: neither). */
+export function pollsAndLists(f: Pick<Features, "polls" | "lists">): Section | null {
+  if (f.polls && f.lists) return POLLS_LISTS;
+  if (f.polls) return { ...POLLS_LISTS, label: "Polls" };
+  if (f.lists) return { ...POLLS_LISTS, label: "Lists", icon: ListChecks };
+  return null;
 }
 
 /** The sections in the header, in its order (the phone's bottom bar has its own: barSections). */
@@ -18,8 +31,7 @@ export const SECTIONS: Section[] = [
   { href: "/forum", label: "Forum", icon: MessagesSquare, feature: "forum" },
   { href: "/chat", label: "Chat", icon: MessageCircle, feature: "chat" },
   { href: "/calendar", label: "Calendar", icon: CalendarDays, feature: "calendar" },
-  { href: "/polls", label: "Polls", icon: Vote, feature: "polls" },
-  { href: "/lists", label: "Lists", icon: ListChecks, feature: "lists" },
+  POLLS_LISTS,
 ];
 
 /** More places, in the drawer. */
@@ -34,8 +46,13 @@ export const MORE: Section[] = [
 
 export const ADMIN: Section = { href: "/admin", label: "Admin", icon: ShieldCheck };
 
+/** switched on, and named after what's on */
+function on(list: Section[], features: Features) {
+  return list.flatMap((s) => (s === POLLS_LISTS ? (pollsAndLists(features) ?? []) : !s.feature || features[s.feature] ? s : []));
+}
+
 export function visibleSections(features: Features) {
-  return SECTIONS.filter((s) => !s.feature || features[s.feature]);
+  return on(SECTIONS, features);
 }
 
 /** the phone's bottom bar, in its order (one that's switched off makes room for the next in the header's order) */
@@ -50,12 +67,12 @@ export function barSections(features: Features) {
 
 /** Every place in the menus that's switched on (the editor's Link offers them). */
 export function allSections(features: Features) {
-  return [...SECTIONS, ...MORE].filter((s) => !s.feature || features[s.feature]);
+  return on([...SECTIONS, ...MORE], features);
 }
 
 export function isActive(s: Section, pathname: string) {
   if (s.exact) return pathname === s.href;
-  return pathname === s.href || pathname.startsWith(s.href + "/");
+  return [s.href, ...(s.also ?? [])].some((h) => pathname === h || pathname.startsWith(h + "/"));
 }
 
 /** Pages that are only their window (no header, frame or bars). */

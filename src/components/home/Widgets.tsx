@@ -293,7 +293,7 @@ export function NewsWidget({ posts }: { posts: PostView[] }) {
 export function ListsWidget({ lists }: { lists: ListCard[] }) {
   const t = useT();
   return (
-    <Widget title={t("Lists")} icon={<ListChecks size={14} />} href="/lists">
+    <Widget title={t("Lists")} icon={<ListChecks size={14} />} href="/polls?kind=lists">
       {lists.length ? (
         <div className="list">
           {lists.map((l) => (

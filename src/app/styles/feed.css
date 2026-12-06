@@ -157,6 +157,10 @@
   html[data-feed]:not([data-width="wide"]) .page.follows-middle {
     width: min(100% - 32px, var(--feed-w));
   }
+  /* polls and lists side by side: each column as wide as that */
+  html[data-feed]:not([data-width="wide"]) .page.pl-page:not(.follows-middle) {
+    width: min(100% - 32px, 2 * var(--feed-w) + var(--pl-gap));
+  }
   html[data-feed]:not([data-width="wide"]) .chat-shell {
     width: min(100% - 28px, var(--feed-w) + var(--side-w) + 14px);
   }

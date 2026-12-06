@@ -5,6 +5,7 @@ import { getSettings } from "@/lib/settings";
 import { requestT } from "@/lib/t";
 import { ListDetail } from "@/components/lists/ListDetail";
 import { BackPill } from "@/components/ui/BackPill";
+import { pollsAndLists } from "@/components/shell/nav";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function ListPage({ params }: { params: Promise<{ id: string }> }) {
   const u = await requireUser();
-  if (!getSettings().features.lists) notFound();
+  const s = getSettings();
+  if (!s.features.lists) notFound();
   const id = Number((await params).id);
   const l = getList(u, id);
   if (!l) notFound();
@@ -24,7 +26,7 @@ export default async function ListPage({ params }: { params: Promise<{ id: strin
   return (
     // (a list with many columns gets the wide page, so they fit side by side)
     <div className={`${l.columns.length > 4 ? "page" : "page mid"} follows-middle`} data-middle>
-      <BackPill href="/lists" label={t("Lists")} />
+      <BackPill href="/polls?kind=lists" label={t(pollsAndLists(s.features)?.label ?? "Lists")} />
       <ListDetail list={l} />
     </div>
   );

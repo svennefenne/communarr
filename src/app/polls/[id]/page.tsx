@@ -4,6 +4,8 @@ import { getPoll } from "@/lib/polls";
 import { requestT } from "@/lib/t";
 import { PollCard } from "@/components/feed/PollCard";
 import { BackPill } from "@/components/ui/BackPill";
+import { pollsAndLists } from "@/components/shell/nav";
+import { getSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +23,7 @@ export default async function PollPage({ params }: { params: Promise<{ id: strin
   const t = await requestT();
   return (
     <div className="page narrow follows-middle" data-middle>
-      <BackPill href="/polls" label={t("Polls")} />
+      <BackPill href="/polls" label={t(pollsAndLists(getSettings().features)?.label ?? "Polls")} />
       <PollCard poll={p} full />
     </div>
   );
