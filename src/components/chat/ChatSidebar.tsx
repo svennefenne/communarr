@@ -38,7 +38,7 @@ type RoomMenu = ReturnType<typeof useRoomMenu>;
  * A chat in the list. Who's in its voice: under it, one by one (`look` "list", as on Discord), or a
  * count beside it (they're shown in the room instead). A right click (a long press) opens its menu.
  */
-function Row({ r, active, unread, typers = [], look, roomMenu, onChanged }: { r: RoomInfo; active: boolean; unread: number; typers?: Typer[]; look: MenuLook; roomMenu: RoomMenu; onChanged: () => void }) {
+export function Row({ r, active, unread, typers = [], look, roomMenu, onChanged, base = "/chat" }: { r: RoomInfo; active: boolean; unread: number; typers?: Typer[]; look: MenuLook; roomMenu: RoomMenu; onChanged: () => void; base?: string }) {
   const t = useT();
   const v = useVoice();
   const peers = v.channels[r.id] ?? [];
@@ -47,7 +47,7 @@ function Row({ r, active, unread, typers = [], look, roomMenu, onChanged }: { r:
   const nested = look === "list" && peers.length > 0 && r.kind !== "dm";
   return (
     <>
-      <Link href={`/chat/${r.id}`} className={`chat-row ${active ? "active" : ""} ${unread ? "unread" : ""}`} {...menuProps(() => roomMenu(r, { active, onChanged }), look)}>
+      <Link href={`${base}/${r.id}`} className={`chat-row ${active ? "active" : ""} ${unread ? "unread" : ""}`} {...menuProps(() => roomMenu(r, { active, onChanged }), look)}>
         <RoomIcon r={r} />
         <span className="grow" style={{ minWidth: 0 }}>
           <span className="row" style={{ gap: 6 }}>

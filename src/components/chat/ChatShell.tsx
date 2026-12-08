@@ -37,7 +37,8 @@ export const useChatUi = () => useContext(Ctx);
  */
 export function ChatShell({ initial, children }: { initial: ChatUi; children: React.ReactNode }) {
   const pathname = usePathname();
-  const inRoom = /^\/chat\/\d+/.test(pathname);
+  // (a section's own chat too: /<section>/chat/<room>)
+  const inRoom = /\/chat\/\d+/.test(pathname);
   const [ui, setUi] = useState(initial);
   const save = useCallback((next: ChatUi) => {
     setUi(next);
@@ -110,7 +111,7 @@ export function ChatShell({ initial, children }: { initial: ChatUi; children: Re
   // tapping the room you're in, in the chats: back to it
   const onClick = (e: React.MouseEvent) => {
     if (!phone) return;
-    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>(".chat-side a[href^='/chat/']");
+    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>(".chat-side a[href*='/chat/']");
     if (a && new URL(a.href).pathname === pathname) showPane("chat");
   };
 

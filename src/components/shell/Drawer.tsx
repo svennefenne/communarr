@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { Search } from "lucide-react";
 import { useApp, useT } from "@/components/app/AppProvider";
 import { ADMIN, isActive, MORE, visibleSections } from "./nav";
-import { Brand } from "./Header";
+import { Brand, SectionMark } from "./Header";
 import { ModeSwitch } from "./UserMenu";
 import { LanguageToggle } from "@/components/app/LanguageToggle";
 import { OnlinePeople, useHereNow } from "./OnlineButton";
@@ -58,6 +58,11 @@ export function Drawer({ onClose }: { onClose: () => void }) {
             </Link>
           );
         })}
+        {me.sections.map((s) => (
+          <Link key={s.href} href={s.href} className={`drawer-link ${pathname === s.href || pathname.startsWith(s.href + "/") ? "active" : ""}`}>
+            <SectionMark s={s} size={20} /> {s.name}
+          </Link>
+        ))}
         <span className="eyebrow">{t("More")}</span>
         {more.map((s) => {
           const Icon = s.icon;

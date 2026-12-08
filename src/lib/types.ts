@@ -62,6 +62,7 @@ export const NOTIFY_KINDS = {
   listRow: "Someone changes your row in a list",
   listEdit: "Changes to lists you're on",
   loan: "Borrowing and lending games",
+  costs: "Shared costs: your part, and payments",
 } as const;
 export type NotifyKind = keyof typeof NOTIFY_KINDS;
 /** for each kind: in the bell, as a push notification on your devices, and by mail while you're away */

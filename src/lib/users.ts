@@ -89,7 +89,7 @@ export function defaultTheme(): ThemePrefs {
 }
 
 /** what comes by mail unless you say otherwise (only while you're away, and only to a confirmed address) */
-export const MAIL_KINDS: NotifyKind[] = ["dm", "mention", "invite", "news"];
+export const MAIL_KINDS: NotifyKind[] = ["dm", "mention", "invite", "news", "costs"];
 
 export function defaultNotify(): NotifyPrefs {
   const out: Record<string, unknown> = { quietFrom: "", quietTo: "" };

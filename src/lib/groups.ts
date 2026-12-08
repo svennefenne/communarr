@@ -8,6 +8,7 @@ import { indexItem, unindex } from "./search";
 import { groupRoom, syncGroupMember } from "./chat";
 import { broadcast, sendToMany } from "./hub";
 import { summaries, type User } from "./users";
+import { removeGroupPhotos } from "./photos";
 import type { UserSummary } from "./types";
 
 /**
@@ -36,6 +37,12 @@ export interface GroupRow {
   created_at: number;
   /** 1: the group has a game shelf (the board games its members own on BoardGameGeek) */
   game_shelf: number;
+  /** a section of its own in the menu, at /<section> (sections.ts); null: none */
+  section: string | null;
+  /** what else its section gathers (sections.ts: SectionLinks) */
+  section_json: string;
+  /** 0: only the site's admins see its section (and what's in it), to try it out; 1: its members do */
+  section_open: number;
 }
 
 export interface GroupInfo {
@@ -59,6 +66,8 @@ export interface GroupInfo {
   members: UserSummary[];
   /** a "Game shelf" tab: the board games its members own on BoardGameGeek */
   gameShelf: boolean;
+  /** its own section in the menu, at /<section> (null: none) */
+  section: string | null;
 }
 
 export class GroupError extends UserError {}
@@ -116,6 +125,19 @@ export function canManageGroup(u: User, g: GroupRow) {
   return r === "owner" || r === "admin" || u.isAdmin;
 }
 
+/**
+ * What's the group's own section's (its photo albums, its shared costs): its members see it once it's
+ * open to them; the site's admins always (they look after everything, and try it out first).
+ */
+export function inSection(u: User, g: GroupRow) {
+  return u.isAdmin || (!!g.section_open && !!groupRole(g.id, u.id));
+}
+
+/** Its section itself, at /<section>, and in their menu (sections.ts) */
+export function canSeeSection(u: User, g: GroupRow) {
+  return !!g.section && inSection(u, g);
+}
+
 export function memberIdsOf(groupId: number): number[] {
   return (db().prepare("select user_id from group_members where group_id = ?").all(groupId) as { user_id: number }[]).map((r) => r.user_id);
 }
@@ -148,6 +170,7 @@ export function groupInfo(u: User, g: GroupRow, withMembers = false): GroupInfo 
     canManage: canManageGroup(u, g),
     members,
     gameShelf: !!g.game_shelf,
+    section: canSeeSection(u, g) ? g.section : null,
   };
 }
 
@@ -270,6 +293,8 @@ export function deleteGroup(u: User, id: number) {
   const g = groupRow(id);
   if (!g) return;
   if (!(u.isAdmin || groupRole(id, u.id) === "owner")) throw new GroupError("Only the group's owner can delete it.");
+  // (its photo albums go with it, and their files)
+  removeGroupPhotos(id);
   tx(() => {
     for (const [kind, ref] of groupSearchItems(id)) db().prepare("delete from search_index where kind = ? and ref = ?").run(kind, ref);
     unindex("group", id);

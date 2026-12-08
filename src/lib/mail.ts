@@ -105,6 +105,8 @@ export interface Mail {
   html: string;
   /** extra headers (List-Unsubscribe on notification mails) */
   headers?: Record<string, string>;
+  /** files that go with it (a split's summary as a PDF) */
+  attachments?: { filename: string; content: Uint8Array; contentType: string }[];
 }
 
 /** The last mail that couldn't be sent, for Admin → Mail. */
@@ -133,6 +135,7 @@ export async function sendMail(mail: Mail, siteName: string, settings = getMailS
       text: mail.text,
       html: mail.html,
       headers: mail.headers,
+      attachments: mail.attachments?.map((a) => ({ filename: a.filename, content: Buffer.from(a.content), contentType: a.contentType })),
     });
   } catch (e) {
     const error = (e instanceof Error ? e.message : String(e)).slice(0, 300);

@@ -22,12 +22,14 @@ interface Layout {
   lines: string[];
   /** a quote from the site (a message, a comment): plain text */
   quote?: string;
-  button: { label: string; href: string };
+  /** (none: a mail to someone without an account, who has nowhere here to go) */
+  button?: { label: string; href: string };
   /** small print under the button, already HTML */
   after: string[];
   /** why you get it and how to stop it (notification mails) */
   footer?: { text: string; links: { label: string; href: string }[] };
   headers?: Record<string, string>;
+  attachments?: Mail["attachments"];
   t: T;
 }
 
@@ -39,8 +41,22 @@ function layout(o: Layout): Mail {
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px"><tr><td style="border-left:3px solid #d65a2b;background:#121b23;border-radius:0 8px 8px 0;padding:12px 14px;color:#c9bda3;font-size:15px;line-height:1.5;white-space:pre-wrap">${esc(o.quote)}</td></tr></table>`
     : "";
   const footer = o.footer
-    ? `<tr><td colspan="6" style="padding:0 30px 20px;color:#66707a;font-size:12px;line-height:1.6">${esc(o.footer.text)}<br>${o.footer.links.map((l) => `<a href="${esc(l.href)}" style="color:#8f9aa1">${esc(l.label)}</a>`).join(" &nbsp;·&nbsp; ")}</td></tr>`
+    ? `<tr><td colspan="6" style="padding:0 30px 20px;color:#66707a;font-size:12px;line-height:1.6">${esc(o.footer.text)}${o.footer.links.length ? "<br>" : ""}${o.footer.links.map((l) => `<a href="${esc(l.href)}" style="color:#8f9aa1">${esc(l.label)}</a>`).join(" &nbsp;·&nbsp; ")}</td></tr>`
     : "";
+  const button = o.button
+    ? `<tr><td colspan="6" style="padding:6px 30px 22px">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:10px;background:#d65a2b">
+<a href="${esc(o.button.href)}" style="display:inline-block;padding:13px 24px;font-size:16px;font-weight:700;color:#fff6e6;text-decoration:none;border-radius:10px">${esc(o.button.label)}</a>
+</td></tr></table>
+</td></tr>
+<tr><td colspan="6" style="padding:0 30px 22px">
+${para(esc(t("Or copy this link into your browser:")), "#8f9aa1", 13)}
+<p style="margin:0 0 14px;font-family:'Courier New',monospace;font-size:12px;line-height:1.5;word-break:break-all"><a href="${esc(o.button.href)}" style="color:#4d9ab4">${esc(o.button.href)}</a></p>
+${o.after.map((l) => para(l, "#8f9aa1", 13)).join("\n")}
+</td></tr>`
+    : o.after.length
+      ? `<tr><td colspan="6" style="padding:0 30px 22px">${o.after.map((l) => para(l, "#8f9aa1", 13)).join("\n")}</td></tr>`
+      : "";
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><title>${esc(o.subject)}</title></head>
 <body style="margin:0;padding:0;background:#070b10">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#070b10"><tr><td align="center" style="padding:32px 14px">
@@ -52,29 +68,19 @@ function layout(o: Layout): Mail {
 ${o.lines.map((l) => para(l)).join("\n")}
 ${quote}
 </td></tr>
-<tr><td colspan="6" style="padding:6px 30px 22px">
-<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:10px;background:#d65a2b">
-<a href="${esc(o.button.href)}" style="display:inline-block;padding:13px 24px;font-size:16px;font-weight:700;color:#fff6e6;text-decoration:none;border-radius:10px">${esc(o.button.label)}</a>
-</td></tr></table>
-</td></tr>
-<tr><td colspan="6" style="padding:0 30px 22px">
-${para(esc(t("Or copy this link into your browser:")), "#8f9aa1", 13)}
-<p style="margin:0 0 14px;font-family:'Courier New',monospace;font-size:12px;line-height:1.5;word-break:break-all"><a href="${esc(o.button.href)}" style="color:#4d9ab4">${esc(o.button.href)}</a></p>
-${o.after.map((l) => para(l, "#8f9aa1", 13)).join("\n")}
-</td></tr>
+${button}
 ${footer}
 <tr><td colspan="6" style="padding:14px 30px;border-top:1px solid #18242e;font-family:'Courier New',monospace;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#66707a">
 <a href="${esc(o.origin)}" style="color:#66707a;text-decoration:none">${esc(o.site)} · ${esc(o.origin.replace(/^https?:\/\//, ""))}</a>
 </td></tr>
 </table></td></tr></table></body></html>`;
-  const strip = (s: string) => s.replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  const strip = (s: string) => s.replace(/<br\s*\/?>/g, "\n").replace(/&nbsp;/g, " ").replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
   const text = [
     o.heading,
     "",
     ...o.lines.map(strip),
     ...(o.quote ? ["", ...o.quote.split("\n").map((l) => `> ${l}`)] : []),
-    "",
-    `${o.button.label}: ${o.button.href}`,
+    ...(o.button ? ["", `${o.button.label}: ${o.button.href}`] : []),
     "",
     ...o.after.map(strip),
     ...(o.footer ? ["", o.footer.text, ...o.footer.links.map((l) => `${l.label}: ${l.href}`)] : []),
@@ -83,7 +89,7 @@ ${footer}
     `${o.site} · ${o.origin}`,
   ].join("\n");
   // (one line in the header, whatever went into the title)
-  return { to: o.to, subject: o.subject.replace(/\s+/g, " ").trim().slice(0, 200), html, text, headers: o.headers };
+  return { to: o.to, subject: o.subject.replace(/\s+/g, " ").trim().slice(0, 200), html, text, headers: o.headers, attachments: o.attachments };
 }
 
 /** A name in bold inside a translated sentence: "{name}" is filled in after escaping the rest. */
@@ -173,5 +179,60 @@ export function notificationMail(
     },
     // a mail program's own "Unsubscribe" button POSTs to oneClick (RFC 8058); the link in the mail opens the page
     headers: { "List-Unsubscribe": `<${o.oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+  });
+}
+
+/**
+ * A split sent out, to one person in it (their PDF goes with it): what they pay, to whom, with a link
+ * that opens Swish; or what they get back and from whom; or that they're even. Members get a button to
+ * the split; someone without an account has the mail and the PDF.
+ */
+export function costMail(
+  t: T,
+  o: Base & {
+    name: string;
+    by: string;
+    title: string;
+    pay: { name: string; amount: string; phone: string; swish: string }[];
+    get: { name: string; amount: string }[];
+    total: string;
+    exempt: string | null;
+    /** the split's page (members) */
+    page: string | null;
+    /** where a member chooses their mails */
+    settings: string | null;
+    pdf: { filename: string; content: Uint8Array };
+  },
+): Mail {
+  const state = o.pay.length ? "pay" : o.get.length ? "get" : "even";
+  const link = (href: string, label: string) => `<a href="${esc(href)}" style="color:#4d9ab4;font-weight:700">${esc(label)}</a>`;
+  const muted = (s: string) => `<span style="color:#8f9aa1">${s}</span>`;
+  const lines = [
+    esc(t("Hi {name}!", { name: o.name })),
+    withBold(t("{name} has sent out the summary of {title}. It's all in the PDF.", { name: "\u0000", title: o.title }), o.by),
+    ...(state === "pay"
+      ? o.pay.map(
+          (p) =>
+            `<b style="color:#fff6e6">${esc(t("{amount} kr to {name}", { amount: p.amount, name: p.name }))}</b><br>${
+              p.phone ? `${muted(esc(`Swish ${p.phone}`))} &nbsp;·&nbsp; ${link(p.swish, t("Open in Swish"))}` : muted(esc(t("{name} hasn't given a Swish number. Ask how to pay.", { name: p.name })))
+            }`,
+        )
+      : state === "get"
+        ? o.get.map((g) => `<b style="color:#fff6e6">${esc(t("{amount} kr from {name}", { amount: g.amount, name: g.name }))}</b>`)
+        : [esc(t("Nothing to pay or get back."))]),
+    ...(o.exempt !== null ? [muted(esc(t("You pay nothing{why}, but you get back what you paid.", { why: o.exempt ? ` (${o.exempt})` : "" })))] : []),
+  ];
+  return layout({
+    ...o,
+    t,
+    subject: state === "pay" ? t("{title}: you pay {amount} kr", { title: o.title, amount: o.total }) : state === "get" ? t("{title}: you get {amount} kr back", { title: o.title, amount: o.total }) : t("{title}: you're even", { title: o.title }),
+    heading: state === "pay" ? t("You pay {amount} kr", { amount: o.total }) : state === "get" ? t("You get {amount} kr back", { amount: o.total }) : t("You're even"),
+    lines,
+    button: o.page ? { label: t("Open {title}", { title: o.title }), href: o.page } : undefined,
+    after: [],
+    footer: o.settings
+      ? { text: t("You get this because {name} sent out {title} on {site}.", { name: o.by, title: o.title, site: o.site }), links: [{ label: t("Choose which mails you get"), href: o.settings }] }
+      : { text: t("You get this because {name} put you in {title} on {site}.", { name: o.by, title: o.title, site: o.site }), links: [] },
+    attachments: [{ filename: o.pdf.filename, content: o.pdf.content, contentType: "application/pdf" }],
   });
 }

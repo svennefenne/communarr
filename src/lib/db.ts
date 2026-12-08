@@ -661,6 +661,104 @@ const MIGRATIONS: string[] = [
   /* 27: a ring around a member's picture (Settings → Profile; rings.ts has the list) */ `
   alter table users add column avatar_ring text;
   `,
+  /* 28: a group as a section of its own in the menu, for its members (sections.ts): section is its
+         address (/<section>), null for none; section_json what else it gathers (forum categories, chat
+         rooms and groups from elsewhere); section_open 0 while only the site's admins see it, to try it
+         out, 1 once its members do. And a group's photo albums (photos.ts): each photo in three
+         sizes (the whole, for the viewer, for the grid), and when it was taken where the camera said */ `
+  alter table groups add column section text;
+  alter table groups add column section_json text not null default '{}';
+  alter table groups add column section_open integer not null default 0;
+  create unique index groups_section on groups(section);
+  create table albums (
+    id integer primary key,
+    group_id integer not null references groups(id) on delete cascade,
+    title text not null,
+    description text not null default '',
+    year integer,
+    cover_id integer,
+    created_by integer references users(id) on delete set null,
+    created_at integer not null,
+    updated_at integer not null
+  );
+  create index albums_group on albums(group_id);
+  create table photos (
+    id integer primary key,
+    album_id integer not null references albums(id) on delete cascade,
+    user_id integer references users(id) on delete set null,
+    file text not null,
+    view text not null,
+    thumb text not null,
+    width integer not null,
+    height integer not null,
+    size integer not null,
+    caption text not null default '',
+    name text not null default '',
+    taken_at integer,
+    created_at integer not null
+  );
+  create index photos_album on photos(album_id, taken_at);
+  `,
+  /* 29: shared costs in a group's section (costs.ts): a split (a trip, a week in a house; its days, if
+         given) with who's in it (members, or a name for someone without an account; days: the ones they
+         were there, JSON, null for all; exempt: pays nothing, but gets back what they paid), what each
+         paid for whom (öre; parts as JSON, person id → weight or öre), and the money that has changed
+         hands since. published_at null: a draft, which only whoever runs it sees; email: where someone
+         without an account gets the summary */ `
+  create table splits (
+    id integer primary key,
+    group_id integer not null references groups(id) on delete cascade,
+    title text not null,
+    first_day text,
+    last_day text,
+    created_by integer references users(id) on delete set null,
+    sent_at integer,
+    sent_by integer references users(id) on delete set null,
+    published_at integer,
+    created_at integer not null,
+    updated_at integer not null
+  );
+  create index splits_group on splits(group_id, created_at);
+  create table split_people (
+    id integer primary key,
+    split_id integer not null references splits(id) on delete cascade,
+    user_id integer references users(id) on delete set null,
+    name text not null,
+    phone text not null default '',
+    days text,
+    exempt integer not null default 0,
+    note text not null default '',
+    email text not null default '',
+    ord integer not null default 0
+  );
+  create index split_people_split on split_people(split_id);
+  create unique index split_people_user on split_people(split_id, user_id) where user_id is not null;
+  create table split_expenses (
+    id integer primary key,
+    split_id integer not null references splits(id) on delete cascade,
+    day text not null,
+    text text not null default '',
+    amount integer not null,
+    paid_by integer not null references split_people(id),
+    mode text not null default 'equal',
+    parts text not null default '{}',
+    created_by integer references users(id) on delete set null,
+    created_at integer not null,
+    updated_at integer not null
+  );
+  create index split_expenses_split on split_expenses(split_id, day);
+  create table split_payments (
+    id integer primary key,
+    split_id integer not null references splits(id) on delete cascade,
+    from_id integer not null references split_people(id),
+    to_id integer not null references split_people(id),
+    amount integer not null,
+    day text not null,
+    created_by integer references users(id) on delete set null,
+    created_at integer not null
+  );
+  create index split_payments_split on split_payments(split_id);
+  `,
 ];
 
 function open(): Database.Database {
