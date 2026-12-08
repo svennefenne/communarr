@@ -759,6 +759,12 @@ const MIGRATIONS: string[] = [
   );
   create index split_payments_split on split_payments(split_id);
   `,
+  /* 30: the days an expense is for (costs.ts): JSON, null for all the split's days. What was on one
+         day and not shared by the day keeps that day; what was shared by the day was for all of them */ `
+  alter table split_expenses add column days text;
+  update split_expenses set days = json_array(day)
+    where mode != 'days' and exists (select 1 from splits s where s.id = split_expenses.split_id and s.first_day is not null and split_expenses.day between s.first_day and s.last_day);
+  `,
 ];
 
 function open(): Database.Database {

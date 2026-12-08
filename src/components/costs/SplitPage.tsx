@@ -13,7 +13,7 @@ import { deleteSplitAction, markPaidAction, undoPaymentAction } from "@/app/acti
 import { ExpenseForm } from "./ExpenseForm";
 import { AddPeople, PersonForm, SplitSettings } from "./forms";
 import { SendDialog } from "./SendDialog";
-import { dayLabel, dayRange, money, PersonMark, SwishPay } from "./parts";
+import { dayLabel, dayRange, money, PersonMark, SpanLabel, SwishPay } from "./parts";
 
 const first = (name: string) => name.split(" ")[0] || name;
 
@@ -191,10 +191,11 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
                       </b>
                       <span className="tiny muted mono cost-person-paid">
                         <span>
-                          {t("paid")} {money(b.paid)}
-                        </span>{" "}
-                        · <span>
-                          {t("share")} {money(b.share)}
+                          {t("paid")} {money(b.paid)} kr
+                        </span>
+                        <span className="cost-sep"> · </span>
+                        <span>
+                          {t("share")} {money(b.share)} kr
                         </span>
                       </span>
                       <span className="tiny muted ellipsis">
@@ -205,13 +206,14 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
                     <span className="cost-person-sums">
                       <span className="tiny muted mono cost-person-paid">
                         <span>
-                          {t("paid")} {money(b.paid)}
-                        </span>{" "}
-                        · <span>
-                          {t("share")} {money(b.share)}
+                          {t("paid")} {money(b.paid)} kr
+                        </span>
+                        <span className="cost-sep"> · </span>
+                        <span>
+                          {t("share")} {money(b.share)} kr
                         </span>
                       </span>
-                      <b className={`cost-net mono ${tone}`}>{b.net === 0 ? t("even") : signed(b.net)}</b>
+                      <b className={`cost-net mono ${tone}`}>{b.net === 0 ? t("even") : `${signed(b.net)} kr`}</b>
                     </span>
                     {/* the balance from a shared zero in the middle: owed grows right, owing left */}
                     <span className="cost-bar" aria-hidden>
@@ -237,12 +239,14 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
                   const none = sharesOf(e, order, ctx).size === 0;
                   const inner = (
                     <>
-                      <span className="cost-ex-day mono">{dayLabel(e.day, { year: years.size > 1 })}</span>
+                      <span className="cost-ex-day mono">
+                        <SpanLabel e={e} period={period} year={years.size > 1} />
+                      </span>
                       <span className="cost-ex-what">
                         <b className="ellipsis">{e.text || t("Expense")}</b>
                         <span className={`tiny ellipsis ${none ? "cost-danger" : "muted"}`}>{none ? t("Nobody who pays shares it: it isn't counted.") : line(e)}</span>
                       </span>
-                      <b className="cost-ex-amount mono">{money(e.amount)}</b>
+                      <b className="cost-ex-amount mono">{money(e.amount)} kr</b>
                     </>
                   );
                   return (

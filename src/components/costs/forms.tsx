@@ -10,7 +10,7 @@ import { Modal, useConfirm } from "@/components/ui/ui";
 import { formatPhone, periodDays, type SplitPerson, type SplitView } from "@/lib/costMath";
 import type { UserSummary } from "@/lib/types";
 import { addPeopleAction, createSplitAction, removePersonAction, updatePersonAction, updateSplitAction } from "@/app/actions/costs";
-import { dayLabel } from "./parts";
+import { DayPicker } from "./parts";
 
 /** names written in, one per comma */
 const namesIn = (s: string) =>
@@ -331,30 +331,7 @@ export function PersonForm({ v, p, onClose }: { v: SplitView; p: SplitPerson; on
               ))}
             </div>
             {there === "some" ? (
-              <div className="cost-days" role="group" aria-label={t("The days {name} was there", { name: p.name })}>
-                {period.map((d) => {
-                  const on = days.has(d);
-                  return (
-                    <button
-                      key={d}
-                      type="button"
-                      className={`cost-day ${on ? "on" : ""}`}
-                      aria-pressed={on}
-                      onClick={() =>
-                        setDays((had) => {
-                          const next = new Set(had);
-                          if (next.has(d)) next.delete(d);
-                          else next.add(d);
-                          return next;
-                        })
-                      }
-                    >
-                      <span>{dayLabel(d, { weekday: true }).split(" ")[0]}</span>
-                      <b className="mono">{Number(d.slice(8))}</b>
-                    </button>
-                  );
-                })}
-              </div>
+              <DayPicker period={period} on={days} label={t("The days {name} was there", { name: p.name })} onChange={setDays} />
             ) : null}
             <span className="hint">
               {there === "none"

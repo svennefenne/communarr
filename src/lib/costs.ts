@@ -12,7 +12,7 @@ import { cleanLine } from "./sanitize";
 import { getSettings } from "./settings";
 import { serverT, userT } from "./t";
 import { summaries, toUser, type User, type UserRow } from "./users";
-import { AMOUNT_MAX, NAME_MAX, TEXT_MAX, balances, daysThere, formatPhone, kr, periodDays, settle, splitDays, splitTotal, swishLink, swishNumber, type SplitCard, type SplitMode, type SplitView } from "./costMath";
+import { AMOUNT_MAX, NAME_MAX, TEXT_MAX, balances, ctxOf, daysOf, formatPhone, kr, periodDays, settle, splitDays, splitTotal, swishLink, swishNumber, type SplitCard, type SplitMode, type SplitView } from "./costMath";
 
 /**
  * Shared costs in a group's section (as in a trip's or a week's): a split has who's in it, what each of
@@ -57,6 +57,8 @@ interface ExpenseRow {
   id: number;
   split_id: number;
   day: string;
+  /** JSON: the split's days it's for (null: all of them) */
+  days: string | null;
   text: string;
   amount: number;
   paid_by: number;
@@ -241,6 +243,7 @@ export function splitView(u: User, splitId: number): SplitView | null {
     expenses: expenses.map((e) => ({
       id: e.id,
       day: e.day,
+      days: readDays(e.days),
       text: e.text,
       amount: e.amount,
       paidBy: e.paid_by,
@@ -348,6 +351,8 @@ export function updateSplit(u: User, splitId: number, o: { title: string; firstD
   if (!name) throw new CostError("Give it a name.");
   const period = cleanPeriod(o.firstDay, o.lastDay);
   db().prepare("update splits set title = ?, first_day = ?, last_day = ? where id = ?").run(name, period.first, period.last, s.id);
+  // (what's for all its days is dated by its first, so it stays first in the list)
+  if (period.first) db().prepare("update split_expenses set day = ? where split_id = ? and days is null").run(period.first, s.id);
   changed(s);
 }
 
@@ -420,7 +425,10 @@ export function removePerson(u: User, personId: number) {
 // ── expenses ──
 
 export interface ExpenseInput {
+  /** (when the split has no days) */
   day: string;
+  /** the split's days it's for (null: all of them) */
+  days: string[] | null;
   text: string;
   amount: number;
   paidBy: number;
@@ -450,26 +458,29 @@ export function saveExpense(u: User, splitId: number, expenseId: number | null, 
     if (!ids.has(id) || !Number.isFinite(n) || n <= 0) continue;
     parts[id] = mode === "equal" || mode === "days" ? 1 : mode === "shares" ? Math.min(20, n) : Math.min(AMOUNT_MAX, n);
   }
-  const exempt = new Set(people.filter((p) => p.exempt).map((p) => p.id));
-  const period = periodDays(s.first_day, s.last_day);
-  const there = (id: number) => daysThere({ days: readDays(people.find((p) => p.id === id)!.days) }, period) > 0;
-  const sharing = Object.keys(parts).map(Number).filter((id) => !exempt.has(id) && (mode !== "days" || there(id)));
+  const ctx = ctxOf({ people: people.map((p) => ({ id: p.id, days: readDays(p.days), exempt: !!p.exempt })), firstDay: s.first_day, lastDay: s.last_day });
+  const period = ctx.period;
+  // (all of them is said as none picked)
+  const picked = Array.isArray(e.days) && period.length ? [...new Set(e.days.filter((d) => period.includes(d)))].sort() : null;
+  if (picked && !picked.length) throw new CostError("Pick the days it was for.");
+  const days = picked && picked.length < period.length ? picked : null;
+  const sharing = Object.keys(parts).map(Number).filter((id) => !ctx.exempt.has(id) && (mode !== "days" || daysOf(ctx, id, days) > 0));
   if (!sharing.length) throw new CostError("Pick who it's for (someone who pays).");
   if (mode === "exact") {
     const written = sharing.reduce((sum, id) => sum + parts[id]!, 0);
     if (written !== amount) throw new CostError("The amounts don't add up: {left} kr left to share out.", { left: kr(amount - written) });
   }
-  const day = isDay(e.day) ? e.day : today();
+  const day = period.length ? (days?.[0] ?? period[0]!) : isDay(e.day) ? e.day : today();
   const text = cleanLine(e.text, TEXT_MAX);
   const t = now();
   let id = expenseId ?? 0;
   if (had) {
-    db().prepare("update split_expenses set day = ?, text = ?, amount = ?, paid_by = ?, mode = ?, parts = ?, updated_at = ? where id = ?").run(day, text, amount, e.paidBy, mode, JSON.stringify(parts), t, had.id);
+    db().prepare("update split_expenses set day = ?, days = ?, text = ?, amount = ?, paid_by = ?, mode = ?, parts = ?, updated_at = ? where id = ?").run(day, days && JSON.stringify(days), text, amount, e.paidBy, mode, JSON.stringify(parts), t, had.id);
   } else {
     id = Number(
       db()
-        .prepare("insert into split_expenses (split_id, day, text, amount, paid_by, mode, parts, created_by, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(s.id, day, text, amount, e.paidBy, mode, JSON.stringify(parts), u.id, t, t).lastInsertRowid,
+        .prepare("insert into split_expenses (split_id, day, days, text, amount, paid_by, mode, parts, created_by, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(s.id, day, days && JSON.stringify(days), text, amount, e.paidBy, mode, JSON.stringify(parts), u.id, t, t).lastInsertRowid,
     );
   }
   changed(s);

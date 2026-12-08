@@ -2,8 +2,9 @@
  * Shared costs, worked out (costs.ts keeps them): who paid what for whom, everyone's balance, and who
  * pays whom to settle. Here, not in costs.ts, so the page can show an expense's split as it's typed.
  *
- * Amounts are whole öre throughout. An expense is split equally, by the days each was there (the house,
- * the food: someone there three days of seven pays three sevenths of a whole week's share), in shares (a
+ * Amounts are whole öre throughout. An expense is split equally, by the days each was there (of the days
+ * it's for: the house, the whole stay; the dinner, one day. Someone there three of its seven days pays
+ * three sevenths of a whole week's share), in shares (a
  * couple as two) or in exact amounts, among the people ticked. Someone marked "pays nothing" (they fell
  * ill and went home on the first day) has no share of anything: what would have been theirs is split
  * among the others, while what they paid themselves is still paid back to them in full. A person's balance is what they paid
@@ -36,8 +37,10 @@ export interface SplitPerson {
 
 export interface SplitExpense {
   id: number;
-  /** YYYY-MM-DD */
+  /** YYYY-MM-DD: the first of its days (the split's first, when it's for all of them) */
   day: string;
+  /** the split's days it's for (null: all of them, or the split has no days) */
+  days: string[] | null;
   text: string;
   amount: number;
   paidBy: number;
@@ -127,11 +130,15 @@ export const TEXT_MAX = 120;
 /** (a sane ceiling: 10 million kronor) */
 export const AMOUNT_MAX = 1_000_000_000;
 
-/** What an expense's split depends on besides itself: who pays nothing, and how many days each was there. */
+/** What an expense's split depends on besides itself: who pays nothing, and the days each was there. */
 export interface SplitCtx {
   exempt: ReadonlySet<number>;
-  /** days there, for every person (1 each when the split has no days) */
+  /** days there in all, for every person (1 each when the split has no days) */
   days: ReadonlyMap<number, number>;
+  /** the split's days (none: it has none) */
+  period: readonly string[];
+  /** the days each was there (null: all of them) */
+  there: ReadonlyMap<number, ReadonlySet<string> | null>;
 }
 
 const MAX_DAYS = 62;
@@ -158,23 +165,47 @@ export function daysThere(p: Pick<SplitPerson, "days">, period: string[]): numbe
   return period.filter((d) => set.has(d)).length;
 }
 
-export function ctxOf(v: Pick<SplitView, "people" | "firstDay" | "lastDay">): SplitCtx {
+export function ctxOf(v: { people: Pick<SplitPerson, "id" | "days" | "exempt">[]; firstDay: string | null; lastDay: string | null }): SplitCtx {
   const period = periodDays(v.firstDay, v.lastDay);
-  return { exempt: new Set(v.people.filter((p) => p.exempt).map((p) => p.id)), days: new Map(v.people.map((p) => [p.id, daysThere(p, period)])) };
+  return {
+    exempt: new Set(v.people.filter((p) => p.exempt).map((p) => p.id)),
+    days: new Map(v.people.map((p) => [p.id, daysThere(p, period)])),
+    period,
+    there: new Map(v.people.map((p) => [p.id, p.days ? new Set(p.days) : null])),
+  };
 }
 
-const noCtx: SplitCtx = { exempt: new Set(), days: new Map() };
+const noCtx: SplitCtx = { exempt: new Set(), days: new Map(), period: [], there: new Map() };
+
+/**
+ * The split's days an expense is for: those picked, or all of them (also when none picked is among them
+ * any more: the split's days were changed since).
+ */
+export function spanOf(days: readonly string[] | null | undefined, period: readonly string[]): readonly string[] {
+  if (!days) return period;
+  const picked = new Set(days);
+  const span = period.filter((d) => picked.has(d));
+  return span.length ? span : period;
+}
+
+/** How many of an expense's days someone was there (1 when the split has no days). */
+export function daysOf(ctx: SplitCtx, id: number, days: readonly string[] | null | undefined): number {
+  if (!ctx.period.length) return 1;
+  const span = spanOf(days, ctx.period);
+  const there = ctx.there.get(id);
+  return there ? span.filter((d) => there.has(d)).length : span.length;
+}
 
 /**
  * Who pays how much of one expense, in öre, summing to its amount exactly (or nothing, when it's for
- * nobody who pays). Equal, days and shares split by weight (1 each, the days each was there, the shares
+ * nobody who pays). Equal, days and shares split by weight (1 each, the days of it each was there, the shares
  * given), the öre left over going one each to the largest remainders (then in the people's order); exact
  * takes the amounts as written, and what they leave over (or take too much) is split equally among them.
  * Those who pay nothing are left out first, so their part is the others'; and by days, so is anyone who
  * wasn't there on any of them.
  */
-export function sharesOf(e: Pick<SplitExpense, "amount" | "mode" | "parts">, order: number[], ctx: SplitCtx = noCtx): Map<number, number> {
-  const days = (id: number) => ctx.days.get(id) ?? 1;
+export function sharesOf(e: Pick<SplitExpense, "amount" | "mode" | "parts"> & { days?: readonly string[] | null }, order: number[], ctx: SplitCtx = noCtx): Map<number, number> {
+  const days = (id: number) => daysOf(ctx, id, e.days);
   const ids = order.filter((id) => (e.parts[id] ?? 0) > 0 && !ctx.exempt.has(id) && (e.mode !== "days" || days(id) > 0));
   const out = new Map<number, number>();
   if (ids.length === 0 || e.amount <= 0) return out;
@@ -279,6 +310,20 @@ const at = (day: string) => new Date(`${day}T12:00:00Z`);
 export function dayText(day: string, locale: string | undefined, o: { year?: boolean; weekday?: boolean } = {}) {
   if (!day) return "";
   return new Intl.DateTimeFormat(locale, { timeZone: "UTC", weekday: o.weekday === false ? undefined : "short", day: "numeric", month: "short", year: o.year ? "numeric" : undefined }).format(at(day));
+}
+
+/**
+ * The days an expense is for, as short as they go: all the split's days, "lör 15 juli" for one (its day,
+ * when the split has no days), "10–12 juli" for days in a row; otherwise how many they are.
+ */
+export function spanText(e: Pick<SplitExpense, "day" | "days">, period: readonly string[], locale: string | undefined, o: { year?: boolean; weekday?: boolean } = {}): { all: true } | { text: string } | { count: number } {
+  if (!period.length) return { text: dayText(e.day, locale, o) };
+  const span = spanOf(e.days, period);
+  if (span.length === period.length) return { all: true };
+  if (span.length === 1) return { text: dayText(span[0]!, locale, o) };
+  const inRow = span.every((d, i) => i === 0 || period.indexOf(d) === period.indexOf(span[i - 1]!) + 1);
+  if (inRow) return { text: new Intl.DateTimeFormat(locale, { timeZone: "UTC", day: "numeric", month: "short" }).formatRange(at(span[0]!), at(span.at(-1)!)) };
+  return { count: span.length };
 }
 
 /** "10–17 juli 2026", "30 juni–3 juli 2026", "" for none */
