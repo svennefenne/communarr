@@ -7,6 +7,8 @@ import "./styles/feed.css";
 import "./styles/pages.css";
 import "./styles/chat.css";
 import "./styles/admin.css";
+import "./styles/sections.css";
+import "./styles/costs.css";
 import { FEED_WIDTH } from "@/lib/look";
 import { fontVariables } from "@/lib/fonts";
 import { getUser } from "@/lib/auth";

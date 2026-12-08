@@ -160,8 +160,9 @@ export function toThreadCards(u: User, rows: ThreadRow[]): ThreadCard[] {
   });
 }
 
-export function threads(u: User, o: { categoryId?: number; sort?: "active" | "new" | "top"; page?: number; authorId?: number; limit?: number; before?: number } = {}): { list: ThreadCard[]; total: number } {
-  const cats = o.categoryId ? [o.categoryId] : visibleCategoryIds(u);
+export function threads(u: User, o: { categoryId?: number; categoryIds?: number[]; sort?: "active" | "new" | "top"; page?: number; authorId?: number; limit?: number; before?: number } = {}): { list: ThreadCard[]; total: number } {
+  // (several: a section's, those of them someone may see)
+  const cats = o.categoryId ? [o.categoryId] : o.categoryIds ? o.categoryIds.filter((id) => visibleCategoryIds(u).includes(id)) : visibleCategoryIds(u);
   if (!cats.length) return { list: [], total: 0 };
   const where = [`category_id in (${cats.map(() => "?").join(",")})`];
   const params: unknown[] = [...cats];

@@ -1,0 +1,848 @@
+/* ───────────── shared costs (a section's splits: components/costs) ───────────── */
+
+.cost-danger {
+  color: var(--err);
+}
+
+/* ── the list ── */
+.cost-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 18px;
+}
+.cost-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 18px 16px;
+  color: inherit;
+  transition:
+    transform var(--lift-time) var(--lift-ease),
+    border-color 150ms;
+}
+.cost-card:hover {
+  transform: translateY(var(--lift));
+  border-color: var(--line-strong);
+}
+.cost-card .eyebrow {
+  font-size: 0.6875rem;
+}
+.cost-card-title {
+  font-size: 1.45rem;
+  line-height: 1.05;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+.cost-card-total {
+  margin-bottom: 6px;
+}
+.cost-card-total b {
+  font-size: 1.05rem;
+}
+/* what it means for you: a word and a colour, a rule on its left */
+.cost-state {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+.cost-state.owing {
+  color: var(--accent-2);
+  border-color: rgb(var(--accent-2-rgb) / 0.45);
+  background: rgb(var(--accent-2-rgb) / 0.1);
+}
+.cost-state.owed {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+  background: color-mix(in srgb, var(--ok) 11%, transparent);
+}
+.cost-widget {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 16px 16px;
+  color: inherit;
+}
+.cost-widget-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* ── a split ── */
+.cost-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.cost-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cost-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cost-title {
+  font-size: clamp(2rem, 5.4vw, 3.4rem);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+.cost-total,
+.cost-sent {
+  margin: 0;
+}
+.cost-total b {
+  font-size: 1.15rem;
+  color: var(--text-strong);
+}
+
+/* your part: the first thing, its edge in what it means for you */
+.cost-mine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px 28px;
+  padding: 20px 22px;
+  border-left: 4px solid var(--line-strong);
+}
+.cost-mine.owing {
+  border-left-color: var(--accent-2);
+  background:
+    linear-gradient(90deg, rgb(var(--accent-2-rgb) / 0.09), transparent 60%),
+    linear-gradient(180deg, var(--surface-2), var(--surface));
+}
+.cost-mine.owed {
+  border-left-color: var(--ok);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--ok) 9%, transparent), transparent 60%),
+    linear-gradient(180deg, var(--surface-2), var(--surface));
+}
+.cost-mine-head {
+  flex: 1 1 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cost-mine-head p {
+  margin: 0;
+}
+.cost-mine-sum {
+  font-size: clamp(1.6rem, 3.6vw, 2.3rem);
+  color: var(--text-strong);
+}
+.cost-mine.owing .cost-mine-sum {
+  color: var(--accent-2);
+}
+.cost-mine.owed .cost-mine-sum {
+  color: var(--ok);
+}
+.cost-mine-list {
+  flex: 2 1 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cost-mine-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: rgb(var(--bg-rgb) / 0.35);
+  border: 1px solid var(--line);
+}
+.cost-mine-to {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.cost-mine-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  min-width: 0;
+}
+.cost-mine-amount {
+  flex-basis: 100%;
+  font-size: 1.25rem;
+  color: var(--text-strong);
+}
+.cost-mine-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.swish {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+/* (white, as the Swish app's scanner wants it, whatever the theme) */
+.swish-qr {
+  display: block;
+  width: 104px;
+  height: 104px;
+  padding: 4px;
+  border-radius: 8px;
+  background: #fff;
+  flex: none;
+}
+.swish-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@media (max-width: 720px) {
+  /* (a phone can't scan its own screen: the button opens Swish) */
+  .swish-qr {
+    display: none;
+  }
+  .cost-mine-act,
+  .cost-mine-act .swish,
+  .cost-mine-act .btn {
+    flex: 1 1 auto;
+  }
+  .cost-mine-act .btn {
+    justify-content: center;
+  }
+}
+
+.cost-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 400px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .cost-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cost-grid ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cost-none {
+  margin: 0;
+  padding: 0 16px 18px;
+}
+
+/* everyone: who, what they paid and their share, their balance; a bar from a shared zero */
+.cost-people ul {
+  padding: 0 8px 8px;
+}
+.cost-person {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  padding: 10px 8px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.cost-person.can {
+  cursor: pointer;
+}
+.cost-person.can:hover {
+  background: var(--hover);
+}
+.cost-person-who,
+.cost-person-sums {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cost-person-sums {
+  align-items: flex-end;
+  text-align: right;
+}
+.cost-person-paid > span {
+  white-space: nowrap;
+}
+/* (beside the balance; under the name where there's no room) */
+.cost-person-who .cost-person-paid {
+  display: none;
+}
+@media (max-width: 520px) {
+  .cost-person-who .cost-person-paid {
+    display: block;
+  }
+  .cost-person-sums .cost-person-paid {
+    display: none;
+  }
+}
+.cost-flag {
+  color: var(--accent-2);
+}
+.cost-net {
+  font-size: 1.05rem;
+}
+.cost-net.owed {
+  color: var(--ok);
+}
+.cost-net.owing {
+  color: var(--accent-2);
+}
+.cost-net.even {
+  color: var(--muted);
+  font-weight: 500;
+}
+.cost-bar {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.cost-bar::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--line-strong);
+}
+.cost-bar > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+}
+.cost-bar > .owed {
+  left: 50%;
+  background: var(--ok);
+}
+.cost-bar > .owing {
+  right: 50%;
+  background: var(--accent-2);
+}
+
+/* the expenses: day, what (and how it's shared), how much */
+.cost-expenses ul {
+  padding: 0 8px 8px;
+}
+.cost-ex {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.cost-ex.can {
+  cursor: pointer;
+}
+.cost-ex.can:hover {
+  background: var(--hover);
+}
+.cost-expenses li + li {
+  border-top: 1px solid var(--line);
+}
+.cost-ex-day {
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.cost-ex-what {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cost-ex-amount {
+  font-size: 1rem;
+  color: var(--text-strong);
+}
+@media (max-width: 520px) {
+  .cost-ex {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .cost-ex-day {
+    grid-column: 1 / -1;
+    margin-bottom: -8px;
+  }
+}
+
+/* settling up: who pays whom */
+.cost-settle ul {
+  padding: 0 16px 12px;
+}
+.cost-transfer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+.cost-transfer + .cost-transfer {
+  border-top: 1px solid var(--line);
+}
+.cost-transfer-who {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.cost-transfer.done {
+  padding: 4px 0;
+}
+.cost-sub {
+  padding: 8px 16px 2px;
+  font-size: 0.6875rem;
+  color: var(--muted);
+}
+
+/* ── the forms ── */
+.cost-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.cost-for {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.cost-for legend {
+  margin-bottom: 8px;
+}
+.cost-parts {
+  display: flex;
+  flex-direction: column;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.cost-parts li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 6px 12px;
+}
+.cost-parts li + li {
+  border-top: 1px solid var(--line);
+}
+.cost-parts li.out .cost-part-who {
+  opacity: 0.5;
+}
+.cost-part-who {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+label.cost-part-who {
+  cursor: pointer;
+}
+.cost-part-who input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  flex: none;
+}
+.cost-part-share {
+  min-width: 72px;
+  text-align: right;
+}
+.cost-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cost-stepper .mono {
+  min-width: 22px;
+  text-align: center;
+}
+.input.cost-exact {
+  width: 110px;
+  text-align: right;
+}
+
+.cost-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cost-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition:
+    border-color 150ms,
+    color 150ms,
+    background 150ms;
+}
+.cost-pick:hover {
+  border-color: var(--accent-2);
+}
+.cost-pick.on {
+  color: var(--text);
+  border-color: var(--accent);
+  background: rgb(var(--accent-rgb) / 0.14);
+}
+.cost-pick.on svg {
+  color: var(--accent);
+}
+
+.cost-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.cost-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 56px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    border-color 150ms,
+    background 150ms,
+    color 150ms;
+}
+.cost-day span {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.cost-day b {
+  font-size: 1.15rem;
+  line-height: 1.1;
+}
+.cost-day:hover {
+  border-color: var(--accent-2);
+}
+.cost-day.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+/* ── a draft, publishing it, and what each gets ── */
+.cost-draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 16px 20px;
+  border-style: dashed;
+  border-color: rgb(var(--accent-2-rgb) / 0.5);
+  background: repeating-linear-gradient(-45deg, rgb(var(--accent-2-rgb) / 0.05) 0 10px, transparent 10px 20px), var(--surface);
+}
+.cost-draft-text {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cost-draft-text .eyebrow {
+  color: var(--accent-2);
+}
+.cost-draft-act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cost-card-draft {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border: 1px dashed rgb(var(--accent-2-rgb) / 0.6);
+  border-radius: var(--radius-xs);
+  color: var(--accent-2);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.cost-pdf {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  color: var(--text-dim);
+}
+.cost-pdf:hover {
+  color: var(--text-strong);
+}
+
+/* publish: the two ways, as choices */
+.cost-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cost-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.cost-option > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cost-option input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.cost-option.on {
+  border-color: rgb(var(--accent-rgb) / 0.7);
+  background: rgb(var(--accent-rgb) / 0.08);
+}
+.cost-option.off {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* who gets their part, and how it reaches them */
+.cost-send-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.cost-send-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+}
+.cost-send-list li + li {
+  border-top: 1px solid var(--line);
+}
+.cost-send-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+.cost-send-who input {
+  accent-color: var(--accent);
+}
+.cost-send-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.cost-send-how {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
+  text-align: right;
+}
+.cost-reach {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 10px;
+}
+.cost-reach > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.cost-word.owing {
+  color: var(--accent-2);
+}
+.cost-word.owed {
+  color: var(--ok);
+}
+
+/* the preview: who on the left, what they get on the right */
+.cost-preview {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .cost-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cost-preview-people {
+  padding: 6px;
+  position: sticky;
+  top: calc(var(--header-h) + 12px);
+}
+@media (max-width: 960px) {
+  .cost-preview-people {
+    position: static;
+  }
+  .cost-preview-people ul {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+  .cost-preview-people li {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+  }
+  .cost-preview-person .cost-reach,
+  .cost-preview-person > .cost-flag {
+    display: none;
+  }
+}
+.cost-preview-people ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cost-preview-person {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  color: inherit;
+}
+.cost-preview-person:hover {
+  background: var(--hover);
+}
+.cost-preview-person.on {
+  background: rgb(var(--accent-rgb) / 0.12);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.cost-preview-person .cost-reach {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
+}
+.cost-preview-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.cost-preview-tabs .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cost-letter {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cost-letter-head {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.cost-letter-head > div {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 10px;
+  font-size: 0.875rem;
+}
+.cost-letter-head dt {
+  color: var(--muted);
+}
+.cost-letter-head dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.cost-letter-head a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cost-letter-frame {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #070b10;
+}
+.cost-pdf-frame {
+  width: 100%;
+  height: min(1100px, 82vh);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+.cost-as {
+  user-select: none;
+}
+.cost-nomail {
+  margin: 0;
+  padding: 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+.cost-back {
+  min-width: 0;
+}
+.cost-not-yet {
+  display: block;
+  margin-top: 4px;
+}

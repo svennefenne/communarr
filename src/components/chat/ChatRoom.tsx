@@ -53,6 +53,8 @@ interface Props {
   lastRead: number;
   canManage: boolean;
   isOwner: boolean;
+  /** where its address is (a section's own chat: /<section>/chat) */
+  base?: string;
 }
 
 const dayOf = (t: number) => new Date(t).toDateString();
@@ -302,8 +304,8 @@ export function ChatRoom(p: Props) {
   useEffect(() => {
     if (wantPanel !== "invite" && wantPanel !== "settings") return;
     setPanel(wantPanel);
-    router.replace(`/chat/${id}`, { scroll: false });
-  }, [wantPanel, id, router]);
+    router.replace(`${p.base ?? "/chat"}/${id}`, { scroll: false });
+  }, [wantPanel, id, router, p.base]);
   // "Mention" in someone's menu: an @mention of them in what you're writing
   useEffect(() => {
     const f = (e: Event) => {

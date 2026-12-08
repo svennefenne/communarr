@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { useApp, useT } from "@/components/app/AppProvider";
+import type { SectionLink } from "@/lib/bootTypes";
 import { isActive, isBare, visibleSections } from "./nav";
 import { Drawer } from "./Drawer";
 import { UserMenu } from "./UserMenu";
@@ -38,6 +39,15 @@ export function Brand({ name, logo }: { name: string; logo: string | null }) {
   );
 }
 
+/** A group's own section, as its mark in the menus: the group's picture, or its first letter on its colour. */
+export function SectionMark({ s, size }: { s: SectionLink; size: number }) {
+  return (
+    <span className="group-avatar section-mark" style={{ ["--gc" as string]: s.color, width: size, height: size, fontSize: size * 0.55, borderRadius: Math.round(size * 0.3), backgroundImage: s.avatar ? `url("${s.avatar}")` : undefined }} aria-hidden>
+      {s.avatar ? "" : s.name.slice(0, 1)}
+    </span>
+  );
+}
+
 export function Header() {
   const pathname = usePathname();
   if (isBare(pathname)) return null;
@@ -51,7 +61,10 @@ function SiteHeader({ pathname }: { pathname: string }) {
   const navRef = useRef<HTMLElement>(null);
   const [drawer, setDrawer] = useState(false);
   const sections = visibleSections(site.features);
-  const activeIdx = sections.findIndex((s) => isActive(s, pathname));
+  // (their groups that are sections of their own, after the site's)
+  const own = me?.sections ?? [];
+  const ownIdx = own.findIndex((s) => pathname === s.href || pathname.startsWith(s.href + "/"));
+  const activeIdx = ownIdx >= 0 ? sections.length + ownIdx : sections.findIndex((s) => isActive(s, pathname));
   useEffect(() => {
     setDrawer(false);
   }, [pathname]);
@@ -120,6 +133,12 @@ function SiteHeader({ pathname }: { pathname: string }) {
               </Link>
             );
           })}
+          {own.map((s, i) => (
+            <Link key={s.href} href={s.href} data-section className={`tab own-section ${ownIdx === i ? "active" : ""}`} aria-current={ownIdx === i ? "page" : undefined} title={s.name}>
+              <SectionMark s={s} size={20} />
+              <span className="tab-label">{s.name}</span>
+            </Link>
+          ))}
         </nav>
       ) : (
         <span />

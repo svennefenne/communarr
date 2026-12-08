@@ -11,6 +11,16 @@ export interface Me extends UserSummary {
   theme: ThemePrefs;
   /** the groups they're in (when the page loaded) */
   groups: number[];
+  /** their groups that are sections of their own in the menu (sections.ts) */
+  sections: SectionLink[];
+}
+
+/** a group's own section in the menu, at /<section> */
+export interface SectionLink {
+  href: string;
+  name: string;
+  avatar: string | null;
+  color: string;
 }
 
 export interface Features {

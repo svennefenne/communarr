@@ -9,12 +9,13 @@ import { vapidPublicKey } from "./push";
 import { withDefaults } from "./sounds";
 import { listEmojis } from "./emojis";
 import { bggMode } from "./bgg";
+import { sectionsFor } from "./sections";
 import { desktopDownloads, latestApp, latestApps } from "@/lib/apps";
 
 export function me(u: User): Me {
   // (the groups they're in: a sound for a group's new post only plays for its members)
   const groups = (db().prepare("select group_id from group_members where user_id = ?").all(u.id) as { group_id: number }[]).map((r) => r.group_id);
-  return { ...summary(u), isAdmin: u.isAdmin, isMod: u.isMod, presence: u.presence, theme: u.theme, groups };
+  return { ...summary(u), isAdmin: u.isAdmin, isMod: u.isMod, presence: u.presence, theme: u.theme, groups, sections: sectionsFor(u) };
 }
 
 /** The server's own Android app, where its file is: /friends-0.1.0.apk. */

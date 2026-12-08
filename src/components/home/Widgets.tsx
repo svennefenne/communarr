@@ -115,20 +115,21 @@ export function UpcomingWidget({ events, href = "/calendar", planHref = "/events
   );
 }
 
-export function ChatWidget({ rooms }: { rooms: RoomInfo[] }) {
+/** `base`: where its rooms open (a section's own chat: /<section>/chat) */
+export function ChatWidget({ rooms, base = "/chat" }: { rooms: RoomInfo[]; base?: string }) {
   const { counts } = useApp();
   const voice = useVoice();
   const typing = useTyping();
   const t = useT();
   return (
-    <Widget title={t("Chat")} icon={<MessageCircle size={14} />} href="/chat" more={t("Open chat")}>
+    <Widget title={t("Chat")} icon={<MessageCircle size={14} />} href={base} more={t("Open chat")}>
       {rooms.length ? (
         <div className="list">
           {rooms.map((r) => {
             const unread = counts.rooms[r.id] ?? 0;
             const talking = voice.channels[r.id]?.length ?? 0;
             return (
-              <Link key={r.id} href={`/chat/${r.id}`} className={`list-row ${unread ? "unread" : ""}`}>
+              <Link key={r.id} href={`${base}/${r.id}`} className={`list-row ${unread ? "unread" : ""}`}>
                 {r.kind === "dm" && r.other ? <Avatar user={r.other} size={30} presence /> : <span className="room-icon">{r.emoji || (r.visibility === "private" ? <Lock size={14} /> : <Hash size={15} />)}</span>}
                 <span className="grow" style={{ minWidth: 0 }}>
                   <b className="ellipsis" style={{ display: "block" }}>
@@ -233,10 +234,10 @@ export function PollsWidget({ polls }: { polls: PollView[] }) {
   );
 }
 
-export function ForumWidget({ threads }: { threads: ThreadCard[] }) {
+export function ForumWidget({ threads, href = "/forum", newHref = "/forum/new" }: { threads: ThreadCard[]; href?: string; newHref?: string }) {
   const tr = useT();
   return (
-    <Widget title={tr("In the forum")} icon={<MessagesSquare size={14} />} href="/forum">
+    <Widget title={tr("In the forum")} icon={<MessagesSquare size={14} />} href={href}>
       {threads.length ? (
         <div className="list">
           {threads.map((t) => (
@@ -256,7 +257,7 @@ export function ForumWidget({ threads }: { threads: ThreadCard[] }) {
       ) : (
         <div className="panel-body small muted">
           {tr("Quiet so far.")}{" "}
-          <Link href="/forum/new" className="link">
+          <Link href={newHref} className="link">
             {tr("Start a thread")}
           </Link>
         </div>
@@ -322,10 +323,10 @@ export function ListsWidget({ lists }: { lists: ListCard[] }) {
   );
 }
 
-export function GroupsWidget({ groups }: { groups: { id: number; slug: string; name: string; color: string; avatar: string | null; memberCount: number }[] }) {
+export function GroupsWidget({ groups, title = "Your groups", href = "/groups" }: { groups: { id: number; slug: string; name: string; color: string; avatar: string | null; memberCount: number }[]; title?: string; href?: string }) {
   const t = useT();
   return (
-    <Widget title={t("Your groups")} icon={<UsersRound size={14} />} href="/groups">
+    <Widget title={t(title)} icon={<UsersRound size={14} />} href={href}>
       {groups.length ? (
         <div className="list">
           {groups.map((g) => (

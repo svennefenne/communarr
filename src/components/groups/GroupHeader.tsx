@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Check, DoorOpen, Hourglass, MessageCircle, Settings, UserPlus } from "lucide-react";
+import { Check, DoorOpen, Hourglass, MessageCircle, PanelsTopLeft, Settings, UserPlus } from "lucide-react";
 import type { GroupInfo } from "@/lib/groups";
 import { useT, useToast } from "@/components/app/AppProvider";
 import { Avatar } from "@/components/ui/Avatar";
@@ -73,6 +73,12 @@ export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features
           <div className="group-actions">
             {g.myRole ? (
               <>
+                {/* (its own section: everything of the group's in one place) */}
+                {g.section ? (
+                  <Link href={`/${g.section}`} className="btn btn-primary btn-sm">
+                    <PanelsTopLeft size={15} /> {t("Open {name}", { name: g.name })}
+                  </Link>
+                ) : null}
                 {features.chat && g.roomId ? (
                   <Link href={`/chat/${g.roomId}`} className="btn btn-secondary btn-sm">
                     <MessageCircle size={15} /> {t("Chat")}

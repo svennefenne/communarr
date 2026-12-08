@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import sharp from "sharp";
 import { db, now, UPLOAD_DIR } from "./db";
 import { UserError } from "./errors";
+import { photoStats, strayPhotoFiles } from "./photos";
 
 /**
  * Pictures people upload. Every one is re-encoded (WebP; animated GIFs stay animated), turned the
@@ -127,7 +128,10 @@ export function mediaFile(parts: string[]): string | null {
 export function uploadStats() {
   const r = db().prepare("select count(*) n, coalesce(sum(size), 0) bytes from uploads").get() as { n: number; bytes: number };
   const byKind = db().prepare("select kind, count(*) n, coalesce(sum(size), 0) bytes from uploads group by kind").all() as { kind: string; n: number; bytes: number }[];
-  return { ...r, byKind };
+  // (photo albums keep their own: photos.ts)
+  const p = photoStats();
+  if (p.n) byKind.push({ kind: "photo", n: p.n, bytes: p.bytes });
+  return { n: r.n + p.n, bytes: r.bytes + p.bytes, byKind };
 }
 
 /** Delete uploads nothing points at any more (older than a day, so a post being written keeps its pictures). */
@@ -172,6 +176,13 @@ export function cleanOrphans(): { removed: number; bytes: number } {
     db().prepare("delete from uploads where id = ?").run(r.id);
     removed++;
     bytes += r.size;
+  }
+  // photo albums' files with no photo any more (an upload cut off halfway)
+  for (const f of strayPhotoFiles(now() - 86_400_000)) {
+    const full = path.join(UPLOAD_DIR, f);
+    bytes += fs.statSync(full).size;
+    fs.rmSync(full, { force: true });
+    removed++;
   }
   return { removed, bytes };
 }

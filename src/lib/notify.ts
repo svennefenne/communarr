@@ -25,6 +25,8 @@ export interface NotifyInput {
   tag?: string;
   /** a fuller title for the mail than a push needs (English too): "{name} sent you a message" */
   mailTitle?: string;
+  /** no mail: the caller mails something fuller itself (a split's summary with its PDF) */
+  noMail?: boolean;
 }
 
 function inQuietHours(p: NotifyPrefs): boolean {
@@ -71,7 +73,7 @@ export function notify(userIds: Iterable<number>, n: NotifyInput) {
     if (pref.push && !isLooking(u.id) && !inQuietHours(u.notify)) {
       void pushTo(u.id, { title, body, url: n.url, tag: n.tag ?? n.kind, badge: unread || undefined }).catch(() => {});
     }
-    if (pref.mail && r.email) mailNotification({ ...u, email: r.email }, { kind: n.kind, title: n.mailTitle ? tr(n.mailTitle, n.vars) : title, body, url: n.url, tag: n.tag });
+    if (pref.mail && r.email && !n.noMail) mailNotification({ ...u, email: r.email }, { kind: n.kind, title: n.mailTitle ? tr(n.mailTitle, n.vars) : title, body, url: n.url, tag: n.tag });
   }
 }
 
