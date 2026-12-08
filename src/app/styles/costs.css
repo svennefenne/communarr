@@ -279,10 +279,17 @@
   align-items: flex-end;
   text-align: right;
 }
-.cost-person-paid > span {
+.cost-person-paid > span:not(.cost-sep) {
   white-space: nowrap;
 }
-/* (beside the balance; under the name where there's no room) */
+/* (over the balance, one under the other; under the name where there's no room) */
+.cost-person-sums .cost-person-paid {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.35;
+}
+.cost-person-sums .cost-sep,
 .cost-person-who .cost-person-paid {
   display: none;
 }

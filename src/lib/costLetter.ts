@@ -2,7 +2,7 @@ import "server-only";
 import { PDFDocument, PDFString, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB } from "pdf-lib";
 import { encode } from "uqr";
 import type { T } from "./i18n";
-import { balances, ctxOf, dayText, formatPhone, kr, periodDays, rangeText, settle, sharesOf, splitDays, splitTotal, swishLink, swishNumber, swishQrText, type SplitView, type Transfer } from "./costMath";
+import { balances, ctxOf, dayText, formatPhone, kr, periodDays, rangeText, settle, sharesOf, spanText, splitDays, splitTotal, swishLink, swishNumber, swishQrText, type SplitView, type Transfer } from "./costMath";
 
 /**
  * What each person in a split gets when it's sent out (as in Noterat): a PDF with everything, their part
@@ -213,11 +213,11 @@ export async function costPdf(v: SplitView, personId: number, o: LetterOptions):
   // every expense, with their share of it
   const order = v.people.map((p) => p.id);
   const how = { days: t("By the day"), equal: t("Equally"), shares: t("In shares"), exact: t("Exact") };
-  const col = { day: M, what: M + 52, paidBy: M + 208, how: M + 292, amount: W - M - 80, share: W - M };
+  const col = { day: M, what: M + 64, paidBy: M + 208, how: M + 292, amount: W - M - 80, share: W - M };
   heading(t("All expenses"));
   const header = () => {
     y -= 14;
-    write(t("Day"), col.day, 9, bold, C.muted);
+    write(period.length ? t("Days") : t("Day"), col.day, 9, bold, C.muted);
     write(t("What"), col.what, 9, bold, C.muted);
     write(t("Paid by"), col.paidBy, 9, bold, C.muted);
     write(t("Shared"), col.how, 9, bold, C.muted);
@@ -236,7 +236,8 @@ export async function costPdf(v: SplitView, personId: number, o: LetterOptions):
     const shares = sharesOf(e, order, ctx);
     const mine = shares.get(personId) ?? 0;
     const counted = shares.size > 0;
-    write(dayText(e.day, locale, { weekday: false }), col.day, 10, regular, counted ? C.text : C.muted);
+    const span = spanText(e, period, locale, { weekday: false });
+    write(fit("all" in span ? t("all days") : "text" in span ? span.text : t.n(span.count, "{n} day", "{n} days"), col.what - col.day - 6, 9), col.day, 9, regular, counted ? C.text : C.muted);
     write(fit(e.text || t("Expense"), col.paidBy - col.what - 10, 10), col.what, 10, regular, counted ? C.text : C.muted);
     write(fit(nameOf(e.paidBy), col.how - col.paidBy - 8, 10), col.paidBy, 10, regular, counted ? C.text : C.muted);
     write(fit(how[e.mode], col.amount - col.how - 54, 9), col.how, 9, regular, C.muted);

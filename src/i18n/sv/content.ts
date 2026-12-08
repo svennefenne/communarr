@@ -668,7 +668,6 @@ const sv: Record<string, string> = {
   "In shares": "Andelar",
   "Exact": "Exakt",
   "As many days' worth as each was there: for the house, the food and what was for the whole stay.": "Efter hur många dagar var och en var där: för huset, maten och sådant som gällde hela vistelsen.",
-  "The same for each: for something on one day. Those there that day are ticked.": "Lika mycket var: för något som hände en dag. De som var där den dagen är ikryssade.",
   "The same for each of those ticked.": "Lika mycket för var och en som är ikryssad.",
   "By shares: a couple as two, a child as one.": "Efter andelar: ett par som två, ett barn som en.",
   "What each had, written in. Any left over is shared equally.": "Det var och en hade, inskrivet. Det som blir över delas lika.",
@@ -903,6 +902,14 @@ const sv: Record<string, string> = {
   "Only admins see the section yet: the others get nothing until it's opened to them.": "Bara admins ser sektionen än. De andra får inget förrän den öppnas för dem.",
   "Not yet: {name} doesn't see the section while only admins do.": "Inte än: {name} ser inte sektionen så länge bara admins gör det.",
   "{name} gets nothing while only admins see the section.": "{name} får inget så länge bara admins ser sektionen.",
+  "all days": "alla dagar",
+  "All {n} days": "Alla {n} dagar",
+  "Which days it was for": "Vilka dagar den gällde",
+  "Pick the days it was for.": "Välj vilka dagar den gällde.",
+  "Pick the days it was for: one, or several.": "Välj dagarna den gällde: en eller flera.",
+  "Equally among those there that day.": "Lika mellan dem som var där den dagen.",
+  "By how many of its {n} days each was there.": "Efter hur många av de {n} dagarna var och en var där.",
+  "The same for each of those ticked: to start with, those there on its days.": "Lika mycket för var och en som är ikryssad. Från början är det de som var där de dagarna.",
 };
 
 export default sv;
