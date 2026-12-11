@@ -7,7 +7,7 @@ import { cleanHtml, cleanLine } from "./sanitize";
 import { indexItem, unindex } from "./search";
 import { groupRoom, syncGroupMember } from "./chat";
 import { broadcast, sendToMany } from "./hub";
-import { summaries, type User } from "./users";
+import { NOT_WAITING, summaries, type User } from "./users";
 import { removeGroupPhotos } from "./photos";
 import type { UserSummary } from "./types";
 
@@ -368,6 +368,27 @@ export function inviteToGroup(u: User, id: number, userIds: number[], why?: { bo
   }
   notify(fresh, { kind: "invite", actorId: u.id, title: "{name} invited you to the group {group}", body: why?.body ?? "{tagline}", vars: { name: u.name, group: g.name, tagline: g.tagline, ...why?.vars }, url: `/groups/${g.slug}` });
   return fresh.length;
+}
+
+/**
+ * People put straight in by the group's admins (or the site's): no invitation to answer first. They
+ * hear of it, and can leave. Those already in, closed accounts and those still waiting to be let into
+ * the site are passed over. Returns how many were added.
+ */
+export function addToGroup(u: User, id: number, userIds: number[]): number {
+  const g = groupRow(id);
+  if (!g || !canManageGroup(u, g)) throw new GroupError("Only the group's admins can add people.");
+  const ids = [...new Set(userIds.map(Number))].filter((n) => Number.isInteger(n) && n > 0);
+  if (!ids.length) return 0;
+  const ok = (db().prepare(`select id from users where banned = 0 and ${NOT_WAITING} and id in (${ids.map(() => "?").join(", ")})`).all(...ids) as { id: number }[]).map((r) => r.id);
+  const added = ok.filter((uid) => !groupRole(id, uid));
+  tx(() => {
+    for (const uid of added) addMember(g, uid);
+  });
+  notify(added, { kind: "group", actorId: u.id, title: "{name} added you to {group}", body: "{tagline}", vars: { name: u.name, group: g.name, tagline: g.tagline }, url: `/groups/${g.slug}` });
+  // (their menus and lists show the group at once)
+  if (added.length) sendToMany(added, "refresh", {});
+  return added.length;
 }
 
 export function answerRequest(u: User, id: number, userId: number, yes: boolean) {

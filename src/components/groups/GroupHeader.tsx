@@ -10,6 +10,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { PeoplePicker } from "@/components/ui/PeoplePicker";
 import { useConfirm } from "@/components/ui/ui";
 import { PRIVACY } from "./privacy";
+import { AddPeople } from "./AddPeople";
 import { pollsAndLists } from "@/components/shell/nav";
 import { cancelRequestAction, inviteToGroupAction, joinGroupAction, leaveGroupAction } from "@/app/actions/groups";
 
@@ -20,6 +21,13 @@ export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features
   const pathname = usePathname();
   const [pending, start] = useTransition();
   const [inviting, setInviting] = useState(false);
+  // (the group's admins and the site's put people straight in; others in an open group invite them)
+  const [adding, setAdding] = useState(false);
+  const addButton = (
+    <button type="button" className="btn btn-sm" onClick={() => setAdding(true)}>
+      <UserPlus size={15} /> {t("Add people")}
+    </button>
+  );
   const { confirm, node } = useConfirm();
   const P = PRIVACY[g.privacy];
   const Icon = P.icon;
@@ -84,7 +92,9 @@ export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features
                     <MessageCircle size={15} /> {t("Chat")}
                   </Link>
                 ) : null}
-                {g.privacy === "open" || g.canManage ? (
+                {g.canManage ? (
+                  addButton
+                ) : g.privacy === "open" ? (
                   <button type="button" className="btn btn-sm" onClick={() => setInviting(true)}>
                     <UserPlus size={15} /> {t("Invite{verb}", { verb: "" })}
                   </button>
@@ -117,6 +127,8 @@ export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features
                 <UserPlus size={16} /> {t("Ask to join")}
               </button>
             ) : null}
+            {/* (a site admin who isn't in it can still put people in) */}
+            {!g.myRole && g.canManage ? addButton : null}
           </div>
         </div>
       </header>
@@ -129,6 +141,7 @@ export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features
           ))}
         </nav>
       ) : null}
+      {adding ? <AddPeople groupId={g.id} groupName={g.name} exclude={g.members.map((m) => m.id)} onClose={() => setAdding(false)} /> : null}
       {inviting ? (
         <PeoplePicker
           title={t("Invite to {name}", { name: g.name })}

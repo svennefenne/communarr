@@ -11,7 +11,7 @@ import { allTexts, builtIn, isLang, LANGS, type Lang } from "@/lib/i18n";
 import { placesFor } from "@/lib/textPlaces";
 import { cleanSounds } from "@/lib/sounds";
 import PLACES from "@/i18n/places.json";
-import { addMember, approve, ban, deleteMember, logoutEverywhere, reindexAll, resetLink, setPasswordFor, setRole, suspend, vacuum } from "@/lib/admin";
+import { addMember, approve, ban, deleteMember, logoutEverywhere, memberEmails, reindexAll, resetLink, setPasswordFor, setRole, suspend, vacuum } from "@/lib/admin";
 import { createInvite } from "@/lib/accounts";
 import { resolveReport } from "@/lib/reports";
 import { deleteFeedback, markFeedback } from "@/lib/feedback";
@@ -38,6 +38,14 @@ function admin(u: User) {
 }
 function mod(u: User) {
   if (!u.isMod) throw new UserError("Only moderators and admins can do that.");
+}
+
+/** Members' mail addresses (for picking people, where it's an admin picking) */
+export async function memberEmailsAction() {
+  return act((u) => {
+    admin(u);
+    return memberEmails();
+  });
 }
 
 // ── members ──

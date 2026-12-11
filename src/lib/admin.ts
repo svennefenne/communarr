@@ -22,8 +22,12 @@ export interface AdminMember extends UserSummary {
   posts: number;
   messages: number;
   invitedBy: string | null;
-  /** a confirmed email address (for a reset link by mail; the address itself stays private) */
+  /** a confirmed email address (for a reset link by mail) */
   hasEmail: boolean;
+  /** (to the site's admins only) their address: the confirmed one, or the one waiting to be confirmed */
+  email?: MemberEmail | null;
+  /** (to the site's admins only) the groups they're in */
+  groups?: number[];
   /** signed up, hasn't clicked the link in the confirmation mail yet */
   unconfirmed: boolean;
 }
@@ -81,8 +85,30 @@ export function activity(days = 30): { day: string; posts: number; forum: number
   return out;
 }
 
-export function adminMembers(): AdminMember[] {
+export interface MemberEmail {
+  address: string;
+  /** false: signed up (or changed it) and hasn't clicked the link in the mail yet */
+  confirmed: boolean;
+}
+
+/**
+ * Members' mail addresses, for the site's admins (to everyone else they stay private): the confirmed
+ * one, or else the last one they gave that's waiting to be confirmed.
+ */
+export function memberEmails(): Record<number, MemberEmail> {
+  const out: Record<number, MemberEmail> = {};
+  // (oldest first, so the last one given is what stays)
+  for (const r of db().prepare("select user_id, email from mail_tokens where used_at is null order by created_at").all() as { user_id: number; email: string }[]) out[r.user_id] = { address: r.email, confirmed: false };
+  for (const r of db().prepare("select id, email from users where email is not null").all() as { id: number; email: string }[]) out[r.id] = { address: r.email, confirmed: true };
+  return out;
+}
+
+/** Everyone, for the admin page; with their addresses and groups when it's an admin looking (not a moderator). */
+export function adminMembers(viewer: User): AdminMember[] {
   const rows = db().prepare("select * from users order by created_at desc").all() as UserRow[];
+  const emails = viewer.isAdmin ? memberEmails() : null;
+  const groups = new Map<number, number[]>();
+  if (viewer.isAdmin) for (const r of db().prepare("select user_id, group_id from group_members").all() as { user_id: number; group_id: number }[]) groups.set(r.user_id, [...(groups.get(r.user_id) ?? []), r.group_id]);
   const count = (sql: string) => new Map((db().prepare(sql).all() as { id: number; n: number }[]).map((r) => [r.id, r.n]));
   const posts = count("select author_id id, count(*) n from posts group by author_id");
   const msgs = count("select author_id id, count(*) n from messages where author_id is not null group by author_id");
@@ -100,6 +126,7 @@ export function adminMembers(): AdminMember[] {
     messages: msgs.get(r.id) ?? 0,
     invitedBy: r.invited_by ? names.get(r.invited_by) ?? null : null,
     hasEmail: !!r.email,
+    ...(emails ? { email: emails[r.id] ?? null, groups: groups.get(r.id) ?? [] } : {}),
   }));
 }
 
