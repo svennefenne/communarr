@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { act } from "@/lib/act";
 import { UserError } from "@/lib/errors";
 import { getSettings } from "@/lib/settings";
-import { answerRequest, cancelRequest, createGroup, deleteGroup, groupRow, inviteToGroup, joinGroup, leaveGroup, removeFromGroup, setGroupRole, updateGroup, type GroupRole, type Privacy } from "@/lib/groups";
+import { addToGroup, answerRequest, cancelRequest, createGroup, deleteGroup, groupRow, inviteToGroup, joinGroup, leaveGroup, removeFromGroup, setGroupRole, updateGroup, type GroupRole, type Privacy } from "@/lib/groups";
 
 interface GroupInput {
   name: string;
@@ -73,6 +73,14 @@ export async function leaveGroupAction(id: number) {
 
 export async function inviteToGroupAction(id: number, userIds: number[]) {
   return act((u) => inviteToGroup(u, id, userIds));
+}
+
+export async function addToGroupAction(id: number, userIds: number[]) {
+  return act((u) => {
+    const n = addToGroup(u, id, userIds);
+    revalidatePath(`/groups/${groupRow(id)?.slug}`, "layout");
+    return n;
+  });
 }
 
 export async function answerRequestAction(id: number, userId: number, yes: boolean) {

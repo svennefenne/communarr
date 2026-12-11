@@ -3,13 +3,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Search, X } from "lucide-react";
 import type { UserSummary } from "@/lib/types";
+import type { MemberEmail } from "@/lib/admin";
 import { loadMembers } from "@/components/editor/mention";
 import { Avatar } from "./Avatar";
 import { Modal } from "./ui";
 import { useT } from "@/components/app/AppProvider";
 
-/** Pick people (to invite somewhere): search, tick, done. `exclude`: already in. */
-export function PeoplePicker({ title, exclude = [], onDone, onClose, confirm }: { title: string; exclude?: number[]; onDone: (ids: number[]) => void | Promise<void>; onClose: () => void; confirm?: string }) {
+/**
+ * Pick people (to invite somewhere): search, tick, done. `exclude`: already in. `emails` (where it's the
+ * site's admins picking): their addresses, shown with them and searched too.
+ */
+export function PeoplePicker({ title, exclude = [], onDone, onClose, confirm, emails }: { title: string; exclude?: number[]; onDone: (ids: number[]) => void | Promise<void>; onClose: () => void; confirm?: string; emails?: Record<number, MemberEmail> }) {
   const t = useT();
   const [all, setAll] = useState<UserSummary[] | null>(null);
   const [q, setQ] = useState("");
@@ -19,7 +23,8 @@ export function PeoplePicker({ title, exclude = [], onDone, onClose, confirm }: 
     loadMembers().then(setAll);
   }, []);
   const ex = useMemo(() => new Set(exclude), [exclude]);
-  const list = (all ?? []).filter((u) => !ex.has(u.id) && (!q || u.name.toLowerCase().includes(q.toLowerCase()) || u.username.toLowerCase().includes(q.toLowerCase())));
+  const s = q.toLowerCase();
+  const list = (all ?? []).filter((u) => !ex.has(u.id) && (!s || u.name.toLowerCase().includes(s) || u.username.toLowerCase().includes(s) || !!emails?.[u.id]?.address.toLowerCase().includes(s)));
   const toggle = (id: number) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const chosen = (all ?? []).filter((u) => picked.includes(u.id));
   return (
@@ -71,7 +76,10 @@ export function PeoplePicker({ title, exclude = [], onDone, onClose, confirm }: 
                 <b className="ellipsis" style={{ display: "block" }}>
                   {u.name}
                 </b>
-                <span className="tiny muted">@{u.username}</span>
+                <span className="tiny muted ellipsis" style={{ display: "block" }}>
+                  @{u.username}
+                  {emails?.[u.id] ? ` · ${emails[u.id]!.address}` : ""}
+                </span>
               </span>
               <span className={`pick-box ${picked.includes(u.id) ? "on" : ""}`}>{picked.includes(u.id) ? <Check size={14} strokeWidth={3} /> : null}</span>
             </button>

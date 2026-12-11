@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Ban, Check, Copy, KeyRound, LogOut, Mail, MailQuestion, Search, Timer, Trash2, UserPlus, X } from "lucide-react";
+import { Ban, Check, Copy, KeyRound, LogOut, Mail, MailQuestion, Search, Timer, Trash2, UserPlus, UsersRound, X } from "lucide-react";
 import type { AdminMember } from "@/lib/admin";
+import type { AdminGroup } from "./SystemSections";
 import type { Role } from "@/lib/types";
 import { hourCycle } from "@/lib/clock";
 import { useApp, useT, useToast } from "@/components/app/AppProvider";
@@ -11,10 +12,15 @@ import { UserChip } from "@/components/ui/Avatar";
 import { Time } from "@/components/ui/Time";
 import { Dropdown, Modal, useConfirm } from "@/components/ui/ui";
 import { addMemberAction, approveAction, banAction, deleteMemberAction, logoutEverywhereAction, mailResetLinkAction, resetLinkAction, setPasswordAction, setRoleAction, suspendAction } from "@/app/actions/admin";
+import { addToGroupAction } from "@/app/actions/groups";
 
 type Filter = "all" | "waiting" | "suspended" | "closed" | "staff";
 
-export function Members({ members, base, focus, mail }: { members: AdminMember[]; base: string; focus?: number; mail: boolean }) {
+/**
+ * Everyone on the site, for its admins and moderators: letting them in, roles, suspending, closing. An
+ * admin also sees each one's mail address, and can put them in a group.
+ */
+export function Members({ members, groups, base, focus, mail }: { members: AdminMember[]; groups: AdminGroup[]; base: string; focus?: number; mail: boolean }) {
   const { me } = useApp();
   const t = useT();
   const toast = useToast();
@@ -29,6 +35,8 @@ export function Members({ members, base, focus, mail }: { members: AdminMember[]
   const [created, setCreated] = useState<{ username: string; password: string } | null>(null);
   const [banFor, setBanFor] = useState<AdminMember | null>(null);
   const [reason, setReason] = useState("");
+  // (by id: the member as the page has them now, their groups too, after each one added)
+  const [groupsFor, setGroupsFor] = useState<number | null>(null);
   const { confirm, node } = useConfirm();
   const isAdmin = !!me?.isAdmin;
   const run = async (p: Promise<{ ok: boolean; error?: string }>, done?: string) => {
@@ -41,7 +49,8 @@ export function Members({ members, base, focus, mail }: { members: AdminMember[]
   };
   const now = Date.now();
   const list = members.filter((m) => {
-    if (q && !m.name.toLowerCase().includes(q.toLowerCase()) && !m.username.toLowerCase().includes(q.toLowerCase())) return false;
+    const s = q.toLowerCase();
+    if (s && !m.name.toLowerCase().includes(s) && !m.username.toLowerCase().includes(s) && !m.email?.address.toLowerCase().includes(s)) return false;
     if (filter === "waiting") return m.pending || m.unconfirmed;
     if (filter === "suspended") return !!m.suspendedUntil && m.suspendedUntil > now;
     if (filter === "closed") return m.banned;
@@ -86,7 +95,23 @@ export function Members({ members, base, focus, mail }: { members: AdminMember[]
           const suspended = !!m.suspendedUntil && m.suspendedUntil > now;
           return (
             <div key={m.id} className={`list-row ${focus === m.id ? "unread" : ""}`} id={`member-${m.id}`}>
-              <UserChip user={m} size={36} presence sub={<>@{m.username} · {t("joined")} <Time t={m.createdAt} mode="date" />{m.invitedBy ? ` · ${t("invited by {name}", { name: m.invitedBy })}` : ""}</>} />
+              <UserChip
+                user={m}
+                size={36}
+                presence
+                sub={
+                  <>
+                    @{m.username} · {t("joined")} <Time t={m.createdAt} mode="date" />
+                    {m.invitedBy ? ` · ${t("invited by {name}", { name: m.invitedBy })}` : ""}
+                    {m.email ? (
+                      <span className="member-email mono">
+                        {m.email.address}
+                        {m.email.confirmed ? "" : ` (${t("not confirmed")})`}
+                      </span>
+                    ) : null}
+                  </>
+                }
+              />
               <span className="spacer" />
               <span className="admin-member-meta tiny muted">
                 {m.lastSeen ? <>{t("seen")} <Time t={m.lastSeen} /></> : t("never seen")}
@@ -143,6 +168,16 @@ export function Members({ members, base, focus, mail }: { members: AdminMember[]
                     </button>
                   ) : null}
                   <div className="menu-sep" />
+                  {isAdmin && !m.pending && !m.unconfirmed && !m.banned ? (
+                    <button type="button" className="menu-item" data-close onClick={() => setGroupsFor(m.id)}>
+                      <UsersRound size={16} /> {t("Add to a group")}
+                    </button>
+                  ) : null}
+                  {m.email ? (
+                    <button type="button" className="menu-item" data-close onClick={() => navigator.clipboard?.writeText(m.email!.address).then(() => toast(t("Copied.")))}>
+                      <Copy size={16} /> {t("Copy the mail address")}
+                    </button>
+                  ) : null}
                   <button type="button" className="menu-item" data-close onClick={() => run(logoutEverywhereAction(m.id), t("Logged out everywhere."))}>
                     <LogOut size={16} /> {t("Log out everywhere")}
                   </button>
@@ -265,6 +300,7 @@ export function Members({ members, base, focus, mail }: { members: AdminMember[]
           <input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("Why (they see this when they try to log in)")} maxLength={200} />
         </Modal>
       ) : null}
+      {groupsFor ? <AddToGroups m={members.find((x) => x.id === groupsFor)!} groups={groups} onClose={() => setGroupsFor(null)} /> : null}
       {adding ? (
         <Modal
           title={t("Add a member")}
@@ -335,5 +371,54 @@ export function Members({ members, base, focus, mail }: { members: AdminMember[]
       ) : null}
       {node}
     </div>
+  );
+}
+
+/** One member, and the site's groups: those they're in, and the others to put them in with a click. */
+function AddToGroups({ m, groups, onClose }: { m: AdminMember; groups: AdminGroup[]; onClose: () => void }) {
+  const t = useT();
+  const toast = useToast();
+  const router = useRouter();
+  const [busy, setBusy] = useState<number | null>(null);
+  const mine = new Set(m.groups ?? []);
+  const add = async (g: AdminGroup) => {
+    setBusy(g.id);
+    const r = await addToGroupAction(g.id, [m.id]);
+    setBusy(null);
+    if (!r.ok) return toast(r.error, { kind: "err" });
+    toast(t("{name} is in {group} now.", { name: m.name, group: g.name }));
+    router.refresh();
+  };
+  return (
+    <Modal title={t("Add {name} to a group", { name: m.name })} onClose={onClose}>
+      <p className="small muted" style={{ marginTop: 0 }}>
+        {t("They're in at once, without an invitation to answer, and they hear of it.")}
+      </p>
+      {groups.length ? (
+        <div className="list inset picker-list">
+          {groups.map((g) => (
+            <div key={g.id} className="list-row">
+              <span className="grow" style={{ minWidth: 0 }}>
+                <b className="ellipsis" style={{ display: "block" }}>
+                  {g.name}
+                </b>
+                <span className="tiny muted">{t.n(g.members, "{n} member", "{n} members")}</span>
+              </span>
+              {mine.has(g.id) ? (
+                <span className="badge">
+                  <Check size={11} /> {t("In it")}
+                </span>
+              ) : (
+                <button type="button" className={`btn btn-sm ${busy === g.id ? "loading" : ""}`} disabled={busy !== null} onClick={() => add(g)}>
+                  <UserPlus size={14} /> {t("Add")}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="small muted">{t("No groups yet")}</p>
+      )}
+    </Modal>
   );
 }

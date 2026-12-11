@@ -465,3 +465,11 @@
     min-height: 44px;
   }
 }
+/* (the site's admins see each member's address, under the rest: here and on a group's members) */
+.member-email {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+  user-select: text;
+}

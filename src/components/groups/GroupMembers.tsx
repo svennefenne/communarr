@@ -1,24 +1,38 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
-import { Check, Crown, Shield, UserMinus, X } from "lucide-react";
+import { useState, useTransition } from "react";
+import { Check, Crown, Shield, UserMinus, UserPlus, X } from "lucide-react";
 import type { UserSummary } from "@/lib/types";
+import type { MemberEmail } from "@/lib/admin";
 import { useMe, useT, useToast } from "@/components/app/AppProvider";
 import { UserChip } from "@/components/ui/Avatar";
 import { Dropdown, useConfirm } from "@/components/ui/ui";
 import { Time } from "@/components/ui/Time";
-import { answerRequestAction, removeFromGroupAction, setGroupRoleAction } from "@/app/actions/groups";
+import { addToGroupAction, answerRequestAction, removeFromGroupAction, setGroupRoleAction } from "@/app/actions/groups";
+import { AddPeople } from "./AddPeople";
 
 type Role = "owner" | "admin" | "member";
 
-export function GroupMembers({ groupId, members, requests, canManage, isOwner }: { groupId: number; members: { user: UserSummary; role: Role; joinedAt: number }[]; requests: { user: UserSummary; kind: "request" | "invite"; at: number }[]; canManage: boolean; isOwner: boolean }) {
+/**
+ * A group's members: those asking to join, those in (their roles), those invited. Its admins (and the
+ * site's) add people straight in; the site's admins also see each one's mail address.
+ */
+export function GroupMembers({ groupId, groupName, members, requests, canManage, isOwner, emails }: { groupId: number; groupName: string; members: { user: UserSummary; role: Role; joinedAt: number }[]; requests: { user: UserSummary; kind: "request" | "invite"; at: number }[]; canManage: boolean; isOwner: boolean; emails?: Record<number, MemberEmail> }) {
   const me = useMe();
   const toast = useToast();
   const t = useT();
   const router = useRouter();
   const [, start] = useTransition();
   const { confirm, node } = useConfirm();
+  const [adding, setAdding] = useState(false);
+  const mail = (id: number) =>
+    emails?.[id] ? (
+      <span className="member-email mono">
+        {emails[id]!.address}
+        {emails[id]!.confirmed ? "" : ` (${t("not confirmed")})`}
+      </span>
+    ) : null;
   const run = (p: Promise<{ ok: boolean; error?: string }>) =>
     start(async () => {
       const r = await p;
@@ -45,6 +59,7 @@ export function GroupMembers({ groupId, members, requests, canManage, isOwner }:
                   sub={
                     <>
                       {t("asked")} <Time t={r.at} />
+                      {mail(r.user.id)}
                     </>
                   }
                 />
@@ -65,6 +80,11 @@ export function GroupMembers({ groupId, members, requests, canManage, isOwner }:
           <span className="eyebrow">
             {t("Members")} · {members.length}
           </span>
+          {canManage ? (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAdding(true)}>
+              <UserPlus size={14} /> {t("Add people")}
+            </button>
+          ) : null}
         </div>
         <div className="list">
           {members.map((m) => (
@@ -76,6 +96,7 @@ export function GroupMembers({ groupId, members, requests, canManage, isOwner }:
                 sub={
                   <>
                     {t("joined")} <Time t={m.joinedAt} mode="date" />
+                    {mail(m.user.id)}
                   </>
                 }
               />
@@ -131,10 +152,14 @@ export function GroupMembers({ groupId, members, requests, canManage, isOwner }:
                   sub={
                     <>
                       {t("invited")} <Time t={r.at} />
+                      {mail(r.user.id)}
                     </>
                   }
                 />
                 <span className="spacer" />
+                <button type="button" className="btn btn-xs" onClick={() => run(addToGroupAction(groupId, [r.user.id]))}>
+                  <UserPlus size={13} /> {t("Add now")}
+                </button>
                 <button type="button" className="btn btn-ghost btn-xs" onClick={() => run(answerRequestAction(groupId, r.user.id, false))}>
                   {t("Take back")}
                 </button>
@@ -143,6 +168,7 @@ export function GroupMembers({ groupId, members, requests, canManage, isOwner }:
           </div>
         </section>
       ) : null}
+      {adding ? <AddPeople groupId={groupId} groupName={groupName} exclude={members.map((m) => m.user.id)} onClose={() => setAdding(false)} /> : null}
       {node}
     </div>
   );

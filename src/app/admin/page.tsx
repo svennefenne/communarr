@@ -141,7 +141,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             <Overview o={o} days={activity(30)} isAdmin={admin} />
           </Section>
           <Section id="members" title={t("Members")} icon={<Users size={18} />} hint={t("Roles, suspensions, closed accounts, password resets")} badge={o.pending}>
-            <Members members={adminMembers()} base={base} focus={focus ? Number(focus) : undefined} mail={mailReady()} />
+            <Members members={adminMembers(u)} groups={u.isAdmin ? groups : []} base={base} focus={focus ? Number(focus) : undefined} mail={mailReady()} />
           </Section>
           {admin ? (
             <Section id="invites" title={t("Invites & sign-up")} icon={<Mail size={18} />} hint={t("Who can join, and links to send")}>
