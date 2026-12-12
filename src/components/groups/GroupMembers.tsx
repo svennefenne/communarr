@@ -18,7 +18,7 @@ type Role = "owner" | "admin" | "member";
  * A group's members: those asking to join, those in (their roles), those invited. Its admins (and the
  * site's) add people straight in; the site's admins also see each one's mail address.
  */
-export function GroupMembers({ groupId, groupName, members, requests, canManage, isOwner, emails }: { groupId: number; groupName: string; members: { user: UserSummary; role: Role; joinedAt: number }[]; requests: { user: UserSummary; kind: "request" | "invite"; at: number }[]; canManage: boolean; isOwner: boolean; emails?: Record<number, MemberEmail> }) {
+export function GroupMembers({ groupId, groupName, members, requests, canManage, canAdd, isOwner, emails }: { groupId: number; groupName: string; members: { user: UserSummary; role: Role; joinedAt: number }[]; requests: { user: UserSummary; kind: "request" | "invite"; at: number }[]; canManage: boolean; canAdd: boolean; isOwner: boolean; emails?: Record<number, MemberEmail> }) {
   const me = useMe();
   const toast = useToast();
   const t = useT();
@@ -80,7 +80,7 @@ export function GroupMembers({ groupId, groupName, members, requests, canManage,
           <span className="eyebrow">
             {t("Members")} · {members.length}
           </span>
-          {canManage ? (
+          {canAdd ? (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAdding(true)}>
               <UserPlus size={14} /> {t("Add people")}
             </button>
@@ -157,9 +157,11 @@ export function GroupMembers({ groupId, groupName, members, requests, canManage,
                   }
                 />
                 <span className="spacer" />
-                <button type="button" className="btn btn-xs" onClick={() => run(addToGroupAction(groupId, [r.user.id]))}>
-                  <UserPlus size={13} /> {t("Add now")}
-                </button>
+                {canAdd ? (
+                  <button type="button" className="btn btn-xs" onClick={() => run(addToGroupAction(groupId, [r.user.id]))}>
+                    <UserPlus size={13} /> {t("Add now")}
+                  </button>
+                ) : null}
                 <button type="button" className="btn btn-ghost btn-xs" onClick={() => run(answerRequestAction(groupId, r.user.id, false))}>
                   {t("Take back")}
                 </button>

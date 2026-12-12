@@ -19,7 +19,7 @@ export default async function GroupMembersPage({ params }: { params: Promise<{ s
   return (
     // (the side column leaves its members out here: they're all listed)
     <GroupColumns u={u} g={g} members={false}>
-      <GroupMembers groupId={g.id} groupName={g.name} members={members} requests={requests} canManage={manage} isOwner={groupRole(g.id, u.id) === "owner" || u.isAdmin} emails={emails} />
+      <GroupMembers groupId={g.id} groupName={g.name} members={members} requests={requests} canManage={manage} canAdd={u.isAdmin} isOwner={groupRole(g.id, u.id) === "owner" || u.isAdmin} emails={emails} />
     </GroupColumns>
   );
 }
