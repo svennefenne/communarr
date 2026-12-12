@@ -261,6 +261,8 @@ export function deleteRoom(u: User, id: number) {
     db().prepare("delete from search_index where scope = ?").run(`r:${id}`);
     unindex("room", id);
     db().prepare("delete from rooms where id = ?").run(id);
+    // (a group's own chat: the group goes on without one, or adding people to it fails on the gone room)
+    db().prepare("update groups set room_id = null where room_id = ?").run(id);
   });
   if (isOpenRoom(r)) broadcast("rooms", { changed: id, deleted: true });
   else sendToMany(ids, "rooms", { changed: id, deleted: true });

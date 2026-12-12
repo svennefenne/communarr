@@ -765,6 +765,9 @@ const MIGRATIONS: string[] = [
   update split_expenses set days = json_array(day)
     where mode != 'days' and exists (select 1 from splits s where s.id = split_expenses.split_id and s.first_day is not null and split_expenses.day between s.first_day and s.last_day);
   `,
+  /* 31: groups whose chat was deleted from the chat itself kept pointing at it (chat.ts deleteRoom) */ `
+  update groups set room_id = null where room_id is not null and room_id not in (select id from rooms);
+  `,
 ];
 
 function open(): Database.Database {
