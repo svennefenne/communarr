@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Check, DoorOpen, Hourglass, MessageCircle, PanelsTopLeft, Settings, UserPlus } from "lucide-react";
 import type { GroupInfo } from "@/lib/groups";
-import { useT, useToast } from "@/components/app/AppProvider";
+import { useMe, useT, useToast } from "@/components/app/AppProvider";
 import { Avatar } from "@/components/ui/Avatar";
 import { PeoplePicker } from "@/components/ui/PeoplePicker";
 import { useConfirm } from "@/components/ui/ui";
@@ -21,7 +21,8 @@ export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features
   const pathname = usePathname();
   const [pending, start] = useTransition();
   const [inviting, setInviting] = useState(false);
-  // (the group's admins and the site's put people straight in; others in an open group invite them)
+  // (only the site's admins put people straight in; the group's admins, and anyone in an open group, invite them)
+  const canAdd = !!useMe()?.isAdmin;
   const [adding, setAdding] = useState(false);
   const addButton = (
     <button type="button" className="btn btn-sm" onClick={() => setAdding(true)}>
@@ -92,9 +93,9 @@ export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features
                     <MessageCircle size={15} /> {t("Chat")}
                   </Link>
                 ) : null}
-                {g.canManage ? (
+                {canAdd ? (
                   addButton
-                ) : g.privacy === "open" ? (
+                ) : g.privacy === "open" || g.canManage ? (
                   <button type="button" className="btn btn-sm" onClick={() => setInviting(true)}>
                     <UserPlus size={15} /> {t("Invite{verb}", { verb: "" })}
                   </button>
@@ -128,7 +129,7 @@ export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features
               </button>
             ) : null}
             {/* (a site admin who isn't in it can still put people in) */}
-            {!g.myRole && g.canManage ? addButton : null}
+            {!g.myRole && canAdd ? addButton : null}
           </div>
         </div>
       </header>

@@ -910,7 +910,7 @@ const sv: Record<string, string> = {
   "Equally among those there that day.": "Lika mellan dem som var där den dagen.",
   "By how many of its {n} days each was there.": "Efter hur många av de {n} dagarna var och en var där.",
   "The same for each of those ticked: to start with, those there on its days.": "Lika mycket för var och en som är ikryssad. Från början är det de som var där de dagarna.",
-  "Only the group's admins can add people.": "Bara gruppens admins kan lägga till folk.",
+  "Only the site's admins can add people.": "Bara sajtens admins kan lägga till folk.",
   "{name} added you to {group}": "{name} lade till dig i {group}",
   "not confirmed": "inte bekräftad",
   "Add to a group": "Lägg till i en grupp",

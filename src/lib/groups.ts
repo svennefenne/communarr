@@ -377,7 +377,8 @@ export function inviteToGroup(u: User, id: number, userIds: number[], why?: { bo
  */
 export function addToGroup(u: User, id: number, userIds: number[]): number {
   const g = groupRow(id);
-  if (!g || !canManageGroup(u, g)) throw new GroupError("Only the group's admins can add people.");
+  // (straight in, without an invitation to answer: the site's admins only)
+  if (!g || !u.isAdmin) throw new GroupError("Only the site's admins can add people.");
   const ids = [...new Set(userIds.map(Number))].filter((n) => Number.isInteger(n) && n > 0);
   if (!ids.length) return 0;
   const ok = (db().prepare(`select id from users where banned = 0 and ${NOT_WAITING} and id in (${ids.map(() => "?").join(", ")})`).all(...ids) as { id: number }[]).map((r) => r.id);
