@@ -924,6 +924,22 @@ const sv: Record<string, string> = {
   "Added {n} people.": "La till {n} personer.",
   "They're already in.": "De är redan med.",
   "Add now": "Lägg till nu",
+  "Only admins can change members' addresses.": "Bara admins kan ändra medlemmars e-postadresser.",
+  "They haven't confirmed their sign-up yet: let them in first.": "De har inte bekräftat sin registrering än: släpp in dem först.",
+  "{name}'s address is {email} now.": "Adressen för {name} är {email} nu.",
+  "{name} has no mail address now.": "{name} har ingen e-postadress nu.",
+  "Change the mail address": "Ändra e-postadressen",
+  "Add a mail address": "Lägg till en e-postadress",
+  "{name}'s mail address": "E-postadress för {name}",
+  "Remove the address": "Ta bort adressen",
+  "It's theirs at once, as confirmed, without a mail to click: new passwords and the notifications they choose by mail go there.":
+    "Den blir deras direkt, som bekräftad, utan något mejl att klicka i: nya lösenord och de notiser de väljer att få som mejl hamnar där.",
+  "Done. A welcome mail with their username and a link to choose a password is on its way to {email}. If it doesn't come, give them these:":
+    "Klart. Ett välkomstmejl med användarnamnet och en länk för att välja lösenord är på väg till {email}. Kommer det inte fram kan du ge dem det här:",
+  "The account is made, but the welcome mail couldn't be sent (see Admin → Mail). Give them these instead:": "Kontot är skapat, men välkomstmejlet gick inte att skicka (se Admin → Mejl). Ge dem det här i stället:",
+  "Mail them a welcome, with a link to choose their password": "Skicka ett välkomstmejl med en länk där de väljer lösenord",
+  "They choose their password with the link in the mail (it works for a week). One is made up for them as well, shown to you once, in case the mail doesn't come.":
+    "De väljer lösenord med länken i mejlet (den fungerar i en vecka). Ett lösenord hittas också på åt dem och visas för dig en gång, ifall mejlet inte kommer fram.",
 };
 
 export default sv;
