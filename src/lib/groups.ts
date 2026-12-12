@@ -237,7 +237,7 @@ export function createGroup(u: User, o: { name: string; tagline?: string; descri
 
 const safeMedia = (s?: string | null) => (s && /^\/media\/[\w./-]+$/.test(s) ? s : null);
 
-export function updateGroup(u: User, id: number, o: { name?: string; tagline?: string; descriptionHtml?: string; privacy?: Privacy; color?: string; avatar?: string | null; banner?: string | null; gameShelf?: boolean }) {
+export function updateGroup(u: User, id: number, o: { name?: string; tagline?: string; descriptionHtml?: string; privacy?: Privacy; color?: string; avatar?: string | null; banner?: string | null; gameShelf?: boolean; chat?: boolean }) {
   const g = groupRow(id);
   if (!g || !canManageGroup(u, g)) throw new GroupError("Only the group's admins can change it.");
   const name = o.name !== undefined ? cleanLine(o.name, 50) || g.name : g.name;
@@ -257,6 +257,7 @@ export function updateGroup(u: User, id: number, o: { name?: string; tagline?: s
       id,
     );
   if (g.room_id && name !== g.name) db().prepare("update rooms set name = ? where id = ?").run(name, g.room_id);
+  if (o.chat && !g.room_id) giveChat(g, u, name);
   // someone mentioned in its description, who wasn't before, hears about it
   if (desc) {
     const after = groupRow(id)!;
@@ -301,6 +302,20 @@ export function deleteGroup(u: User, id: number) {
     if (g.room_id) db().prepare("delete from rooms where id = ?").run(g.room_id);
     db().prepare("delete from groups where id = ?").run(id);
   });
+}
+
+/** A group's own chat, made again after it was deleted: everyone in the group in it, with their roles. */
+function giveChat(g: GroupRow, u: User, name: string) {
+  const members = db().prepare("select user_id, role from group_members where group_id = ?").all(g.id) as { user_id: number; role: GroupRole }[];
+  const owner = members.find((m) => m.role === "owner")?.user_id ?? u.id;
+  const room = tx(() => {
+    const room = groupRoom(g.id, name, owner);
+    const add = db().prepare("insert or ignore into room_members (room_id, user_id, role, joined_at) values (?, ?, ?, ?)");
+    for (const m of members) add.run(room, m.user_id, m.role === "owner" ? "owner" : m.role === "admin" ? "admin" : "member", now());
+    db().prepare("update groups set room_id = ? where id = ?").run(room, g.id);
+    return room;
+  });
+  sendToMany(members.map((m) => m.user_id), "rooms", { changed: room });
 }
 
 function addMember(g: GroupRow, userId: number, role: GroupRole = "member") {

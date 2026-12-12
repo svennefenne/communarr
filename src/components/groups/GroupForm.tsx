@@ -24,7 +24,8 @@ export function GroupForm({ group }: { group?: GroupInfo }) {
   const [color, setColor] = useState(group?.color ?? COLORS[0]);
   const [avatar, setAvatar] = useState(group?.avatar ?? null);
   const [banner, setBanner] = useState(group?.banner ?? null);
-  const [chat, setChat] = useState(true);
+  // (a new group gets a chat unless it's turned down; one whose chat was deleted can have one again)
+  const [chat, setChat] = useState(!group);
   const [gameShelf, setGameShelf] = useState(group?.gameShelf ?? false);
   // (game shelves need the site's BoardGameGeek token)
   const bgg = useApp().site.bgg === "full";
@@ -94,7 +95,7 @@ export function GroupForm({ group }: { group?: GroupInfo }) {
         <span className="label">{t("About the group")}</span>
         <RichEditor ref={ed} initial={group?.descriptionHtml} placeholder={t("What's it for? Any house rules?")} minHeight={120} />
       </div>
-      {!group ? (
+      {!group || !group.roomId ? (
         <label className="check">
           <input type="checkbox" checked={chat} onChange={(e) => setChat(e.target.checked)} /> {t("Give the group its own chat room (with voice)")}
         </label>
