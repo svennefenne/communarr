@@ -155,6 +155,13 @@ const sv: Record<string, string> = {
   "{name} has no confirmed email address.": "{name} har ingen bekräftad e-postadress.",
   "Set up mail under Admin → Mail first.": "Ställ in mejl under Admin → Mejl först.",
   "The mail couldn't be sent: see Admin → Mail.": "Mejlet gick inte att skicka: se Admin → Mejl.",
+  "{by} made you an account on {site}. Your username is {username}.": "{by} har skapat ett konto åt dig på {site}. Ditt användarnamn är {username}.",
+  "Choose your password, and you're in.": "Välj ett lösenord, så är du inne.",
+  "Choose your password": "Välj lösenord",
+  "The link works for {n} day and only once.": "Länken fungerar i {n} dag och bara en gång.",
+  "The link works for {n} days and only once.": "Länken fungerar i {n} dagar och bara en gång.",
+  "Has it run out? Use “Forgot your password?” on the log-in page, and a new link comes to this address.":
+    "Har den hunnit gå ut? Använd ”Glömt lösenordet?” på inloggningssidan, så kommer en ny länk till den här adressen.",
 };
 
 export default sv;

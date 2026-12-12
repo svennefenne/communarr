@@ -11,7 +11,7 @@ import { allTexts, builtIn, isLang, LANGS, type Lang } from "@/lib/i18n";
 import { placesFor } from "@/lib/textPlaces";
 import { cleanSounds } from "@/lib/sounds";
 import PLACES from "@/i18n/places.json";
-import { addMember, approve, ban, deleteMember, logoutEverywhere, memberEmails, reindexAll, resetLink, setPasswordFor, setRole, suspend, vacuum } from "@/lib/admin";
+import { addMember, approve, ban, deleteMember, logoutEverywhere, memberEmails, reindexAll, resetLink, setEmailFor, setPasswordFor, setRole, suspend, vacuum } from "@/lib/admin";
 import { createInvite } from "@/lib/accounts";
 import { resolveReport } from "@/lib/reports";
 import { deleteFeedback, markFeedback } from "@/lib/feedback";
@@ -25,7 +25,7 @@ import { broadcast } from "@/lib/hub";
 import { cleanLine } from "@/lib/sanitize";
 import { mailReady, normEmail, saveMailSettings, sendMail, validEmail, type MailSecurity } from "@/lib/mail";
 import { testMail } from "@/lib/mailTemplates";
-import { mailResetLink, rememberOrigin } from "@/lib/accountMail";
+import { mailResetLink, mailWelcome, rememberOrigin } from "@/lib/accountMail";
 import { baseUrl } from "@/lib/url";
 import { PALETTE_BY_SLUG } from "@/lib/palettes";
 import { isBackdrop, type LibraryBackdrop } from "@/lib/theme";
@@ -89,8 +89,29 @@ export async function deleteMemberAction(id: number) {
     return true;
   });
 }
-export async function addMemberAction(username: string, name: string, role: Role) {
-  return act((u) => addMember(u, { username: username.trim(), name: name.trim() || username.trim(), role }));
+/** A new account; with an address, a welcome mail with a link to choose a password if `welcome` (mailed: whether it went). */
+export async function addMemberAction(username: string, name: string, role: Role, email = "", welcome = false) {
+  return act(async (u) => {
+    const r = await addMember(u, { username: username.trim(), name: name.trim() || username.trim(), role, email });
+    let mailed = false;
+    if (r.email && welcome) {
+      try {
+        await mailWelcome(u, r.id);
+        mailed = true;
+      } catch {
+        /* the account is made: the admin hands over the password instead */
+      }
+    }
+    revalidatePath("/admin");
+    return { password: r.password, email: r.email, mailed };
+  });
+}
+export async function setEmailAction(id: number, email: string) {
+  return act((u) => {
+    const r = setEmailFor(u, id, email);
+    revalidatePath("/admin");
+    return r;
+  });
 }
 export async function setPasswordAction(id: number, pw: string) {
   return act(async (u) => {

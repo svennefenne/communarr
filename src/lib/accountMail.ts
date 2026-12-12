@@ -4,7 +4,7 @@ import { db, now, tx } from "./db";
 import { UserError } from "./errors";
 import { connsOf } from "./hub";
 import { mailReady, normEmail, sendMail, validEmail } from "./mail";
-import { confirmMail, notificationMail, recoveryMail } from "./mailTemplates";
+import { confirmMail, notificationMail, recoveryMail, welcomeMail } from "./mailTemplates";
 import { getSettings } from "./settings";
 import { userT } from "./t";
 import { baseUrl } from "./url";
@@ -19,6 +19,7 @@ import { NOTIFY_KINDS, type NotifyKind, type NotifyPrefs } from "./types";
 
 const CONFIRM_HOURS = 48;
 const RESET_HOURS = 1;
+const WELCOME_DAYS = 7;
 
 /**
  * The site's address for links in mails: PUBLIC_URL, or else the address an admin last opened the
@@ -204,6 +205,25 @@ export async function mailResetLink(by: User, id: number) {
   }
   audit(by.id, "reset mail", r.username);
   return r.email!;
+}
+
+/** Admin → Members, a new account with an address: the username, and a link to choose a password (a week, once). */
+export async function mailWelcome(by: User, userId: number) {
+  if (!by.isAdmin) throw new UserError("Only admins can add members.");
+  if (!mailReady()) throw new UserError("Set up mail under Admin → Mail first.");
+  const r = db().prepare("select * from users where id = ?").get(userId) as UserRow | undefined;
+  if (!r?.email) throw new UserError("No such member.");
+  await rememberOrigin();
+  const o = mailOrigin() ?? (await baseUrl());
+  const token = randomToken(24);
+  db().prepare("insert into resets (token, user_id, created_at, expires_at) values (?, ?, ?, ?)").run(token, r.id, now(), now() + WELCOME_DAYS * 86_400_000);
+  const site = getSettings().siteName;
+  try {
+    await sendMail(welcomeMail(userT(r.id), { to: r.email, site, origin: o, name: r.display_name, username: r.username, by: by.name, link: `${o}/reset/${token}`, days: WELCOME_DAYS }), site);
+  } catch {
+    throw new UserError("The mail couldn't be sent: see Admin → Mail.");
+  }
+  audit(by.id, "welcome mail", r.username);
 }
 
 // ───────────── notifications by mail ─────────────

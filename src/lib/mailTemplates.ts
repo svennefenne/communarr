@@ -143,6 +143,25 @@ export function recoveryMail(t: T, o: Base & { name: string; username: string; l
   });
 }
 
+/** Admin → Members, a new account with an address: who made it, the username, and a link to choose a password. */
+export function welcomeMail(t: T, o: Base & { name: string; username: string; by: string; link: string; days: number }): Mail {
+  return layout({
+    ...o,
+    t,
+    subject: t("Welcome to {site}", { site: o.site }),
+    heading: t("Welcome, {name}!", { name: o.name }),
+    lines: [
+      withBold(t("{by} made you an account on {site}. Your username is {username}.", { by: o.by, site: o.site, username: "\u0000" }), o.username),
+      esc(t("Choose your password, and you're in.")),
+    ],
+    button: { label: t("Choose your password"), href: o.link },
+    after: [
+      esc(t.n(o.days, "The link works for {n} day and only once.", "The link works for {n} days and only once.")),
+      esc(t("Has it run out? Use “Forgot your password?” on the log-in page, and a new link comes to this address.")),
+    ],
+  });
+}
+
 /** Admin → Mail: does it arrive? */
 export function testMail(t: T, o: Base): Mail {
   return layout({

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Ban, Check, Copy, KeyRound, LogOut, Mail, MailQuestion, Search, Timer, Trash2, UserPlus, UsersRound, X } from "lucide-react";
+import { AtSign, Ban, Check, Copy, KeyRound, LogOut, Mail, MailQuestion, Search, Timer, Trash2, UserPlus, UsersRound, X } from "lucide-react";
 import type { AdminMember } from "@/lib/admin";
 import type { AdminGroup } from "./SystemSections";
 import type { Role } from "@/lib/types";
@@ -11,7 +11,7 @@ import { useApp, useT, useToast } from "@/components/app/AppProvider";
 import { UserChip } from "@/components/ui/Avatar";
 import { Time } from "@/components/ui/Time";
 import { Dropdown, Modal, useConfirm } from "@/components/ui/ui";
-import { addMemberAction, approveAction, banAction, deleteMemberAction, logoutEverywhereAction, mailResetLinkAction, resetLinkAction, setPasswordAction, setRoleAction, suspendAction } from "@/app/actions/admin";
+import { addMemberAction, approveAction, banAction, deleteMemberAction, logoutEverywhereAction, mailResetLinkAction, resetLinkAction, setEmailAction, setPasswordAction, setRoleAction, suspendAction } from "@/app/actions/admin";
 import { addToGroupAction } from "@/app/actions/groups";
 
 type Filter = "all" | "waiting" | "suspended" | "closed" | "staff";
@@ -31,8 +31,24 @@ export function Members({ members, groups, base, focus, mail }: { members: Admin
   const [pwFor, setPwFor] = useState<AdminMember | null>(null);
   const [pw, setPw] = useState("");
   const [adding, setAdding] = useState(false);
-  const [newUser, setNewUser] = useState({ username: "", name: "", role: "member" as Role });
-  const [created, setCreated] = useState<{ username: string; password: string } | null>(null);
+  const blank = { username: "", name: "", role: "member" as Role, email: "", welcome: true };
+  const [newUser, setNewUser] = useState(blank);
+  // (with an address and mail set up, a welcome mail goes with a link to choose a password: asked, and whether it went)
+  const welcome = mail && !!newUser.email.trim() && newUser.welcome;
+  const [created, setCreated] = useState<{ username: string; password: string; email: string | null; asked: boolean; mailed: boolean } | null>(null);
+  // (an admin gives someone an address, or changes it: theirs at once)
+  const [mailFor, setMailFor] = useState<AdminMember | null>(null);
+  const [address, setAddress] = useState("");
+  const saveAddress = async (m: AdminMember, value: string) => {
+    const r = await setEmailAction(m.id, value);
+    if (!r.ok) {
+      toast(r.error, { kind: "err" });
+      return;
+    }
+    toast(r.data ? t("{name}'s address is {email} now.", { name: m.name, email: r.data }) : t("{name} has no mail address now.", { name: m.name }));
+    setMailFor(null);
+    router.refresh();
+  };
   const [banFor, setBanFor] = useState<AdminMember | null>(null);
   const [reason, setReason] = useState("");
   // (by id: the member as the page has them now, their groups too, after each one added)
@@ -178,6 +194,19 @@ export function Members({ members, groups, base, focus, mail }: { members: Admin
                       <Copy size={16} /> {t("Copy the mail address")}
                     </button>
                   ) : null}
+                  {isAdmin && !m.unconfirmed ? (
+                    <button
+                      type="button"
+                      className="menu-item"
+                      data-close
+                      onClick={() => {
+                        setAddress(m.email?.address ?? "");
+                        setMailFor(m);
+                      }}
+                    >
+                      <AtSign size={16} /> {m.email ? t("Change the mail address") : t("Add a mail address")}
+                    </button>
+                  ) : null}
                   <button type="button" className="menu-item" data-close onClick={() => run(logoutEverywhereAction(m.id), t("Logged out everywhere."))}>
                     <LogOut size={16} /> {t("Log out everywhere")}
                   </button>
@@ -300,6 +329,31 @@ export function Members({ members, groups, base, focus, mail }: { members: Admin
           <input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("Why (they see this when they try to log in)")} maxLength={200} />
         </Modal>
       ) : null}
+      {mailFor ? (
+        <Modal
+          title={t("{name}'s mail address", { name: mailFor.name })}
+          onClose={() => setMailFor(null)}
+          footer={
+            <>
+              {mailFor.email ? (
+                <button type="button" className="btn btn-ghost" onClick={() => saveAddress(mailFor, "")}>
+                  {t("Remove the address")}
+                </button>
+              ) : null}
+              <button type="button" className="btn btn-primary" onClick={() => saveAddress(mailFor, address)}>
+                {t("Save")}
+              </button>
+            </>
+          }
+        >
+          <div className="stack">
+            <input className="input" type="email" value={address} onChange={(e) => setAddress(e.target.value)} onKeyDown={(e) => e.key === "Enter" && saveAddress(mailFor, address)} placeholder={t("Email address")} aria-label={t("Email address")} autoCapitalize="none" autoFocus />
+            <p className="hint" style={{ margin: 0 }}>
+              {t("It's theirs at once, as confirmed, without a mail to click: new passwords and the notifications they choose by mail go there.")}
+            </p>
+          </div>
+        </Modal>
+      ) : null}
       {groupsFor ? <AddToGroups m={members.find((x) => x.id === groupsFor)!} groups={groups} onClose={() => setGroupsFor(null)} /> : null}
       {adding ? (
         <Modal
@@ -307,6 +361,7 @@ export function Members({ members, groups, base, focus, mail }: { members: Admin
           onClose={() => {
             setAdding(false);
             setCreated(null);
+            setNewUser(blank);
           }}
           footer={
             created ? null : (
@@ -314,9 +369,9 @@ export function Members({ members, groups, base, focus, mail }: { members: Admin
                 type="button"
                 className="btn btn-primary"
                 onClick={async () => {
-                  const r = await addMemberAction(newUser.username, newUser.name, newUser.role);
+                  const r = await addMemberAction(newUser.username, newUser.name, newUser.role, newUser.email, welcome);
                   if (r.ok) {
-                    setCreated({ username: newUser.username, password: r.data });
+                    setCreated({ username: newUser.username, ...r.data, asked: welcome });
                     router.refresh();
                   } else toast(r.error, { kind: "err" });
                 }}
@@ -329,7 +384,11 @@ export function Members({ members, groups, base, focus, mail }: { members: Admin
           {created ? (
             <div className="stack small">
               <p style={{ margin: 0 }}>
-                {t("Done. Give them these (they can change the password under Settings → Account):")}
+                {created.mailed
+                  ? t("Done. A welcome mail with their username and a link to choose a password is on its way to {email}. If it doesn't come, give them these:", { email: created.email! })
+                  : created.asked
+                    ? t("The account is made, but the welcome mail couldn't be sent (see Admin → Mail). Give them these instead:")
+                    : t("Done. Give them these (they can change the password under Settings → Account):")}
               </p>
               <div className="inset panel-pad-sm mono">
                 {base}/login
@@ -355,6 +414,17 @@ export function Members({ members, groups, base, focus, mail }: { members: Admin
                 <input className="input" value={newUser.name} onChange={(e) => setNewUser({ ...newUser, name: e.target.value })} maxLength={40} placeholder={newUser.username} />
               </div>
               <div className="field">
+                <label>
+                  {t("Email address")} <span className="muted">({t("optional")})</span>
+                </label>
+                <input className="input" type="email" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} autoCapitalize="none" />
+              </div>
+              {mail && newUser.email.trim() ? (
+                <label className="check">
+                  <input type="checkbox" checked={newUser.welcome} onChange={(e) => setNewUser({ ...newUser, welcome: e.target.checked })} /> {t("Mail them a welcome, with a link to choose their password")}
+                </label>
+              ) : null}
+              <div className="field">
                 <label>{t("Role")}</label>
                 <select className="select" value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value as Role })}>
                   <option value="member">{t("Member")}</option>
@@ -363,7 +433,7 @@ export function Members({ members, groups, base, focus, mail }: { members: Admin
                 </select>
               </div>
               <p className="hint" style={{ margin: 0 }}>
-                {t("A password is made up for them; you'll see it once. (An invite link is usually nicer: they choose their own.)")}
+                {welcome ? t("They choose their password with the link in the mail (it works for a week). One is made up for them as well, shown to you once, in case the mail doesn't come.") : t("A password is made up for them; you'll see it once. (An invite link is usually nicer: they choose their own.)")}
               </p>
             </div>
           )}

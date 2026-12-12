@@ -9,6 +9,7 @@ import { dropUser, onlineCount, sendTo } from "./hub";
 import { indexItem } from "./search";
 import { groupScope } from "./groups";
 import { openReportCount } from "./reports";
+import { normEmail, validEmail } from "./mail";
 import { isUnconfirmed, isWaiting, NOT_WAITING, summary, type User, type UserRow } from "./users";
 import type { Role, UserSummary } from "./types";
 
@@ -209,15 +210,41 @@ export function deleteMember(by: User, id: number) {
   audit(by.id, "delete member", t.username);
 }
 
-export async function addMember(by: User, o: { username: string; name: string; role: Role }): Promise<string> {
+/** An address an admin gives someone: confirmed at once (they vouch for it). Empty is none. */
+function adminEmail(raw: string, id: number | null): string | null {
+  const email = normEmail(raw);
+  if (!email) return null;
+  if (!validEmail(email)) throw new UserError("That doesn't look like an email address.");
+  if (db().prepare("select 1 from users where email = ? and id != ?").get(email, id ?? 0)) throw new UserError("Another account uses that address.");
+  return email;
+}
+
+/** A new account with a made-up password (shown to the admin once), and an address if they gave one. */
+export async function addMember(by: User, o: { username: string; name: string; role: Role; email?: string }): Promise<{ id: number; password: string; email: string | null }> {
   if (!by.isAdmin) throw new UserError("Only admins can add members.");
   const { createUser, validateNewUser } = await import("./accounts");
   const pw = randomToken(9);
   const err = validateNewUser(o.username, o.name, pw);
   if (err) throw new UserError(err);
-  await createUser({ username: o.username, alias: o.name, password: pw, role: o.role, invitedBy: by.id });
+  const email = adminEmail(o.email ?? "", null);
+  const id = await createUser({ username: o.username, alias: o.name, password: pw, role: o.role, invitedBy: by.id });
+  if (email) db().prepare("update users set email = ? where id = ?").run(email, id);
   audit(by.id, "add member", o.username);
-  return pw;
+  return { id, password: pw, email };
+}
+
+/** Admin → Members: someone's address, confirmed at once; empty takes it away. Any link waiting to confirm another stops working. */
+export function setEmailFor(by: User, id: number, raw: string): string | null {
+  if (!by.isAdmin) throw new UserError("Only admins can change members' addresses.");
+  const t = target(id);
+  if (isUnconfirmed(t)) throw new UserError("They haven't confirmed their sign-up yet: let them in first.");
+  const email = adminEmail(raw, id);
+  tx(() => {
+    db().prepare("update users set email = ? where id = ?").run(email, id);
+    db().prepare("delete from mail_tokens where user_id = ? and used_at is null").run(id);
+  });
+  audit(by.id, email ? "set email" : "remove email", t.username);
+  return email;
 }
 
 export async function setPasswordFor(by: User, id: number, pw: string) {
