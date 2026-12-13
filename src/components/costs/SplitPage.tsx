@@ -11,7 +11,7 @@ import { balances, ctxOf, periodDays, settle, sharesOf, splitTotal, swishNumber,
 import type { UserSummary } from "@/lib/types";
 import { deleteSplitAction, markPaidAction, setCalcPublicAction, undoPaymentAction } from "@/app/actions/costs";
 import { ExpenseForm } from "./ExpenseForm";
-import { AddPeople, PersonForm, SplitPicture, SplitSettings, SplitViewers } from "./forms";
+import { AddPeople, PersonForm, SplitPicture, SplitSettings } from "./forms";
 import { SendDialog } from "./SendDialog";
 import { dayLabel, dayRange, money, PersonMark, SpanLabel, SwishPay } from "./parts";
 
@@ -33,7 +33,6 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
     | { kind: "person"; p: SplitPerson }
     | { kind: "settings" }
     | { kind: "picture" }
-    | { kind: "viewers" }
     | { kind: "add" }
     | { kind: "send"; mode: "publish" | "send" }
     | null
@@ -111,11 +110,6 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
               <button type="button" className="menu-item" data-close onClick={() => setOpen({ kind: "settings" })}>
                 <Pencil size={16} /> {t("Name, days and message")}
               </button>
-              {v.groupId === null ? (
-                <button type="button" className="menu-item" data-close onClick={() => setOpen({ kind: "viewers" })}>
-                  <UsersRound size={16} /> {t("Who sees the split")}
-                </button>
-              ) : null}
               <button type="button" className="menu-item" data-close onClick={() => setOpen({ kind: "picture" })}>
                 <ImageIcon size={16} /> {v.background ? t("The picture behind the PDF") : t("A picture behind the PDF")}
               </button>
@@ -131,7 +125,8 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
                   <Calculator size={16} /> {t("Show the calculation")}
                 </button>
               )}
-              {v.calcPublic ? (
+              {/* (a private one's page is nobody else's: nothing to publish it to) */}
+              {v.private ? null : v.calcPublic ? (
                 <button type="button" className="menu-item" data-close onClick={() => showCalc(false)}>
                   <EyeOff size={16} /> {t("Take the calculation off the page")}
                 </button>
@@ -189,7 +184,7 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
           <span className="muted">{t("In all")}</span> <b className="mono">{money(total)} kr</b>
           <span className="muted"> · {t.n(v.people.length, "{n} person", "{n} people")}</span>
         </p>
-        <Where v={v} onEdit={() => setOpen({ kind: "viewers" })} />
+        <Where v={v} />
         {v.calcPublic && v.expenses.length ? (
           <a className="cost-pdf small" href={calc} target="_blank" rel="noopener">
             <Calculator size={14} aria-hidden /> {t("The whole calculation, as a PDF")}
@@ -393,7 +388,6 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
       {open?.kind === "person" ? <PersonForm v={v} p={open.p} onClose={() => setOpen(null)} /> : null}
       {open?.kind === "settings" ? <SplitSettings v={v} onClose={() => setOpen(null)} /> : null}
       {open?.kind === "picture" ? <SplitPicture v={v} onClose={() => setOpen(null)} /> : null}
-      {open?.kind === "viewers" ? <SplitViewers v={v} members={members} onClose={() => setOpen(null)} /> : null}
       {open?.kind === "add" ? <AddPeople v={v} members={members} onClose={() => setOpen(null)} /> : null}
       {open?.kind === "send" ? <SendDialog v={v} mode={open.mode} preview={preview} onClose={() => setOpen(null)} onEditPerson={(p) => setOpen({ kind: "person", p })} /> : null}
       {node}
@@ -402,31 +396,16 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
 }
 
 /**
- * Who sees it, under its total (not in a section: its head says whose it is): a group's members, or
- * those in it and whoever else was picked (whoever runs it changes that here).
+ * Who sees it, under its total (not in a section: its head says whose it is): a group's members, those
+ * in it, or (private) only whoever runs it.
  */
-function Where({ v, onEdit }: { v: SplitView; onEdit: () => void }) {
+function Where({ v }: { v: SplitView }) {
   const t = useT();
   if (v.group?.section) return null;
-  if (v.group)
-    return (
-      <p className="tiny muted cost-where">
-        <UsersRound size={13} aria-hidden /> {t("Everyone in {group} sees it.", { group: v.group.name })}
-      </p>
-    );
-  const names = v.viewers.map((m) => m.name);
-  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")}${t(" and ")}${names.at(-1)}` : (names[0] ?? "");
-  const text = names.length ? t("Those in it see it, and {names}.", { names: list }) : t("Only those in it see it.");
   return (
     <p className="tiny muted cost-where">
-      <Lock size={13} aria-hidden />{" "}
-      {v.manage ? (
-        <button type="button" className="link" onClick={onEdit}>
-          {text}
-        </button>
-      ) : (
-        text
-      )}
+      {v.private ? <Lock size={13} aria-hidden /> : <UsersRound size={13} aria-hidden />}{" "}
+      {v.private ? t("Private: only you see it.") : v.group ? t("Everyone in {group} sees it.", { group: v.group.name }) : t("Only those in it see it.")}
     </p>
   );
 }

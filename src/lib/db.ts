@@ -809,6 +809,12 @@ const MIGRATIONS: string[] = [
   );
   create index split_viewers_user on split_viewers(user_id);
   `,
+  /* 35: a split of its own can be private: only whoever started it sees it (not those in it, not the
+         site's admins). And the members picked to see one (34's split_viewers) are gone: those in it
+         see it, and that's all */ `
+  alter table splits add column private integer not null default 0;
+  drop table split_viewers;
+  `,
 ];
 
 /** migrations (by the version they make) that rebuild a table others point at: run with the foreign keys off, then checked */

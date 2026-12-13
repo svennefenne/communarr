@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { HandCoins, Plus, UsersRound } from "lucide-react";
+import { HandCoins, Lock, Plus, UsersRound } from "lucide-react";
 import { useLive, useT } from "@/components/app/AppProvider";
 import { Empty } from "@/components/ui/ui";
 import { Widget } from "@/components/home/Widgets";
@@ -35,7 +35,11 @@ export function CostCard({ c, group = false }: { c: SplitCard; group?: boolean }
       </span>
       <span className="cost-card-foot">
         <MineLine c={c} />
-        {group && c.group ? (
+        {c.private ? (
+          <span className="tiny muted cost-card-group">
+            <Lock size={13} aria-hidden /> {t("Private")}
+          </span>
+        ) : group && c.group ? (
           <span className="tiny muted cost-card-group">
             <UsersRound size={13} aria-hidden /> {c.group.name}
           </span>

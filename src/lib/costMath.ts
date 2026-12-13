@@ -66,8 +66,8 @@ export interface SplitView {
   /** null: one of its own, not a group's */
   groupId: number | null;
   group: { id: number; name: string; slug: string; section: string | null } | null;
-  /** one of its own: the members picked to see it besides those in it (and whoever started it) */
-  viewers: UserSummary[];
+  /** (one of its own) only whoever started it sees it: not those in it, not the site's admins */
+  private: boolean;
   /** its page */
   href: string;
   title: string;
@@ -124,6 +124,8 @@ export interface SplitCard {
   own: boolean;
   /** the group it's in (null: one of its own) */
   group: { name: string } | null;
+  /** only you see it */
+  private: boolean;
   /** its page */
   href: string;
   updatedAt: number;

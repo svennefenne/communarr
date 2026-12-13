@@ -2,14 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { Check, ImagePlus, Search, Trash2, UserPlus } from "lucide-react";
+import { Check, ChevronDown, ImagePlus, Search, Trash2, UserPlus } from "lucide-react";
 import { useT, useToast } from "@/components/app/AppProvider";
 import { Avatar } from "@/components/ui/Avatar";
 import { DateField } from "@/components/ui/DateTime";
 import { Modal, uploadFile, useConfirm } from "@/components/ui/ui";
 import { formatPhone, periodDays, type SplitPerson, type SplitView } from "@/lib/costMath";
 import type { UserSummary } from "@/lib/types";
-import { addPeopleAction, createSplitAction, removePersonAction, setSplitPictureAction, setViewersAction, updatePersonAction, updateSplitAction } from "@/app/actions/costs";
+import { addPeopleAction, createSplitAction, removePersonAction, setSplitPictureAction, updatePersonAction, updateSplitAction } from "@/app/actions/costs";
 import { DayPicker } from "./parts";
 
 /** names written in, one per comma */
@@ -19,48 +19,94 @@ const namesIn = (s: string) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
-/** Members to tick, as chips with their pictures (with a search over them when there are many). */
-function MemberPicks({ members, picked, onChange }: { members: UserSummary[]; picked: Set<number>; onChange: (toggle: (had: Set<number>) => Set<number>) => void }) {
+/** names as said: "Anna, Lisa and Per", or the first few "and 4 more" */
+function nameList(t: ReturnType<typeof useT>, names: string[]) {
+  const shown = names.length > 4 ? names.slice(0, 3) : names;
+  const rest = names.length - shown.length;
+  if (rest) return t("{names} and {n} more", { names: shown.join(", "), n: rest });
+  return shown.length > 1 ? `${shown.slice(0, -1).join(", ")}${t(" and ")}${shown.at(-1)}` : (shown[0] ?? "");
+}
+
+/**
+ * Members to tick, behind a button: Choose members opens a list of them with a box each (a search over
+ * them when there are many, and all or none at once); closed, who's picked shows beside it. `fixed` is
+ * always in (whoever starts a split).
+ */
+function MemberChecklist({ id, members, picked, onChange, fixed, me, startOpen = false }: { id: string; members: UserSummary[]; picked: Set<number>; onChange: (next: Set<number>) => void; fixed?: number; me?: number; startOpen?: boolean }) {
   const t = useT();
+  const [open, setOpen] = useState(startOpen);
   const [q, setQ] = useState("");
-  const many = members.length > 12;
+  const many = members.length > 10;
   const want = q.trim().toLocaleLowerCase("sv");
   const shown = want ? members.filter((m) => m.name.toLocaleLowerCase("sv").includes(want) || m.username.toLocaleLowerCase("sv").includes(want)) : members;
+  // (you last: "Anna, Lisa and you")
+  const chosen = members.filter((m) => picked.has(m.id)).sort((a, b) => Number(a.id === me) - Number(b.id === me));
+  const all = chosen.length === members.length;
+  const toggle = (uid: number) => {
+    const next = new Set(picked);
+    if (next.has(uid)) next.delete(uid);
+    else next.add(uid);
+    if (fixed != null) next.add(fixed);
+    onChange(next);
+  };
+  const everyone = () => onChange(all ? new Set(fixed != null ? [fixed] : []) : new Set(members.map((m) => m.id)));
   return (
-    <>
-      {many ? (
-        <span className="cost-pick-search">
-          <Search size={15} aria-hidden />
-          <input className="input" type="search" value={q} placeholder={t("Find someone")} aria-label={t("Find someone")} onChange={(e) => setQ(e.target.value)} />
-        </span>
-      ) : null}
-      <div className="cost-picks">
-        {!shown.length ? <span className="small muted">{t("Nobody by that name.")}</span> : null}
-        {shown.map((m) => {
-          const on = picked.has(m.id);
-          return (
-            <button
-              key={m.id}
-              type="button"
-              className={`cost-pick ${on ? "on" : ""}`}
-              aria-pressed={on}
-              onClick={() =>
-                onChange((had) => {
-                  const next = new Set(had);
-                  if (next.has(m.id)) next.delete(m.id);
-                  else next.add(m.id);
-                  return next;
-                })
-              }
-            >
-              <Avatar user={m} size={22} />
-              <span className="ellipsis">{m.name}</span>
-              {on ? <Check size={14} /> : null}
-            </button>
-          );
-        })}
+    <div className="cost-members">
+      <div className="cost-members-bar">
+        <button type="button" className={`btn btn-sm ${open ? "on" : ""}`} aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
+          <UserPlus size={15} /> {t("Choose members")} <ChevronDown size={15} className="cost-members-chev" aria-hidden />
+        </button>
+        {chosen.length ? (
+          <span className="cost-members-sum">
+            <span className="cost-members-faces" aria-hidden>
+              {chosen.slice(0, 5).map((m) => (
+                <Avatar key={m.id} user={m} size={22} />
+              ))}
+            </span>
+            <span className="small ellipsis cost-members-names">{nameList(t, chosen.map((m) => (m.id === me ? t("you") : m.name)))}</span>
+          </span>
+        ) : (
+          <span className="small muted">{t("Nobody picked yet")}</span>
+        )}
       </div>
-    </>
+      {open ? (
+        <div className="cost-members-list" id={id}>
+          <div className="cost-members-tools">
+            {many ? (
+              <span className="cost-members-search">
+                <Search size={15} aria-hidden />
+                <input className="input" type="search" value={q} placeholder={t("Find someone")} aria-label={t("Find someone")} onChange={(e) => setQ(e.target.value)} />
+              </span>
+            ) : (
+              <span className="small muted">{t.n(chosen.length, "{n} member picked", "{n} members picked")}</span>
+            )}
+            <button type="button" className="link small" onClick={everyone}>
+              {all ? t("Untick all") : t("Tick all")}
+            </button>
+          </div>
+          <ul>
+            {shown.map((m) => (
+              <li key={m.id}>
+                <label className="cost-member">
+                  <input type="checkbox" checked={picked.has(m.id)} disabled={m.id === fixed} onChange={() => toggle(m.id)} />
+                  <Avatar user={m} size={26} />
+                  <span className="ellipsis">
+                    {m.name}
+                    {m.id === me ? <span className="muted"> ({t("you")})</span> : null}
+                  </span>
+                </label>
+              </li>
+            ))}
+            {!shown.length ? <li className="small muted cost-member-none">{t("Nobody by that name.")}</li> : null}
+          </ul>
+          <div className="cost-members-done">
+            <button type="button" className="btn btn-sm" onClick={() => setOpen(false)}>
+              <Check size={15} /> {t("Done")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -87,31 +133,34 @@ export interface SplitHome {
 }
 
 /**
- * A new split: where it is (a group, or one of its own), its name, its days, and who's in it (everyone
- * in a group, to start with; just you in one of your own, with whoever else you pick to see it); and
- * whether it starts as a draft (only whoever runs it sees it until it's published) or open at once.
+ * A new split: where and how it is (one of its own, which those in it see, or a private one only you
+ * see; or a group's), its name, its days, and who's in it (everyone in a group, to start with; just you
+ * in one of your own); and whether it starts as a draft (only whoever runs it sees it until it's
+ * published) or open at once. A private one is never a draft: nobody else sees it anyway.
  */
 export function NewSplit({ homes, me, suggestion, onClose }: { homes: SplitHome[]; me: number; suggestion: string; onClose: () => void }) {
   const t = useT();
   const toast = useToast();
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [home, setHome] = useState(homes[0]!);
-  const own = home.id === null;
+  /** "open": one of its own, those in it see it; "private": only you; else a group's id */
+  const [where, setWhere] = useState(homes[0]!.id === null ? "open" : String(homes[0]!.id));
+  const home = homes.find((h) => (h.id === null ? where === "open" || where === "private" : String(h.id) === where)) ?? homes[0]!;
+  const priv = where === "private";
   const [title, setTitle] = useState(suggestion);
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const everyone = (h: SplitHome) => new Set(h.id === null ? [me] : h.members.map((m) => m.id));
   const [picked, setPicked] = useState(() => everyone(home));
-  const [viewers, setViewers] = useState<Set<number>>(() => new Set());
   const [guests, setGuests] = useState("");
   const [draft, setDraft] = useState(true);
-  const others = home.members.filter((m) => !picked.has(m.id));
-  const moveTo = (id: string) => {
-    const h = homes.find((x) => String(x.id ?? "") === id) ?? homes[0]!;
-    setHome(h);
-    setPicked(everyone(h));
-    setViewers(new Set());
+  const own = homes.find((h) => h.id === null);
+  const groups = homes.filter((h) => h.id !== null);
+  const moveTo = (w: string) => {
+    const next = homes.find((h) => (h.id === null ? w === "open" || w === "private" : String(h.id) === w)) ?? homes[0]!;
+    // (between the two of its own, who's in it stays)
+    if (next !== home) setPicked(everyone(next));
+    setWhere(w);
   };
   const save = () =>
     start(async () => {
@@ -121,8 +170,8 @@ export function NewSplit({ homes, me, suggestion, onClose }: { homes: SplitHome[
         lastDay: first && last ? last : null,
         userIds: [...picked],
         names: namesIn(guests),
-        viewers: own ? [...viewers].filter((id) => !picked.has(id)) : [],
-        draft,
+        private: priv,
+        draft: draft && !priv,
       });
       if (!r.ok) return toast(r.error, { kind: "err" });
       onClose();
@@ -138,7 +187,7 @@ export function NewSplit({ homes, me, suggestion, onClose }: { homes: SplitHome[
             {t("Cancel")}
           </button>
           <button type="button" className={`btn btn-primary ${pending ? "loading" : ""}`} disabled={!title.trim() || pending} onClick={save}>
-            {draft ? t("Start the draft") : t("Make it")}
+            {draft && !priv ? t("Start the draft") : t("Make it")}
           </button>
         </>
       }
@@ -148,17 +197,33 @@ export function NewSplit({ homes, me, suggestion, onClose }: { homes: SplitHome[
           <label htmlFor="sp-title">{t("Name")}</label>
           <input id="sp-title" className="input" autoFocus maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
         </div>
-        {homes.length > 1 ? (
+        {homes.length > 1 || own ? (
           <div className="field">
-            <label htmlFor="sp-home">{t("Where")}</label>
-            <select id="sp-home" className="select" value={String(home.id ?? "")} onChange={(e) => moveTo(e.target.value)}>
-              {homes.map((h) => (
-                <option key={h.id ?? 0} value={String(h.id ?? "")}>
-                  {h.id === null ? t("No group: those in it, and whoever you pick") : h.name}
-                </option>
-              ))}
+            <label htmlFor="sp-home">{t("Where & how")}</label>
+            <select id="sp-home" className="select" value={where} onChange={(e) => moveTo(e.target.value)}>
+              {own ? (
+                <>
+                  <option value="open">{t("No group: those in it see it")}</option>
+                  <option value="private">{t("Private: only you see it")}</option>
+                </>
+              ) : null}
+              {groups.length ? (
+                <optgroup label={t("In a group")}>
+                  {groups.map((h) => (
+                    <option key={h.id} value={String(h.id)}>
+                      {h.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
             </select>
-            <span className="hint">{own ? t("Those in it see it, and the members you pick below.") : t("Everyone in {group} sees it.", { group: home.name })}</span>
+            <span className="hint">
+              {priv
+                ? t("Nobody but you sees it, not even the admins. You can still send each their part by mail.")
+                : home.id === null
+                  ? t("Those in it see it, and can add what they paid.")
+                  : t("Everyone in {group} sees it.", { group: home.name })}
+            </span>
           </div>
         ) : null}
         <PeriodFields
@@ -171,40 +236,33 @@ export function NewSplit({ homes, me, suggestion, onClose }: { homes: SplitHome[
         />
         <div className="field">
           <span className="label">{t("Who's in it")}</span>
-          <MemberPicks members={home.members} picked={picked} onChange={(toggle) => setPicked((had) => toggle(had).add(me))} />
+          <MemberChecklist id="sp-members" members={home.members} picked={picked} onChange={setPicked} fixed={me} me={me} />
           <span className="hint">{t("Who was there can be changed afterwards, and so can their days.")}</span>
         </div>
         <div className="field">
           <label htmlFor="sp-guests">{t("Others, without an account here")}</label>
           <input id="sp-guests" className="input" maxLength={300} value={guests} placeholder={t("Names, with commas between")} onChange={(e) => setGuests(e.target.value)} />
         </div>
-        {own && others.length ? (
+        {!priv ? (
           <div className="field">
-            <span className="label">
-              {t("Who else sees it")} <span className="muted">({t("optional")})</span>
+            <span className="label">{t("To begin with")}</span>
+            <div className="pills" role="group" aria-label={t("To begin with")}>
+              <button type="button" className={`pill ${draft ? "active" : ""}`} aria-pressed={draft} onClick={() => setDraft(true)}>
+                {t("A draft, to begin with")}
+              </button>
+              <button type="button" className={`pill ${draft ? "" : "active"}`} aria-pressed={!draft} onClick={() => setDraft(false)}>
+                {t("Everyone in it, at once")}
+              </button>
+            </div>
+            <span className="hint">
+              {draft
+                ? home.id === null
+                  ? t("Only you see it. Put everyone and everything in, look at what each will get, then publish it.")
+                  : t("Only you and the group's admins see it. Put everyone and everything in, look at what each will get, then publish it.")
+                : t("Everyone in it sees it at once, and can add what they paid.")}
             </span>
-            <MemberPicks members={others} picked={viewers} onChange={setViewers} />
-            <span className="hint">{t("They see it but aren't in it. Those in it always see it.")}</span>
           </div>
         ) : null}
-        <div className="field">
-          <span className="label">{t("To begin with")}</span>
-          <div className="pills" role="group" aria-label={t("To begin with")}>
-            <button type="button" className={`pill ${draft ? "active" : ""}`} aria-pressed={draft} onClick={() => setDraft(true)}>
-              {t("A draft, to begin with")}
-            </button>
-            <button type="button" className={`pill ${draft ? "" : "active"}`} aria-pressed={!draft} onClick={() => setDraft(false)}>
-              {t("Everyone in it, at once")}
-            </button>
-          </div>
-          <span className="hint">
-            {draft
-              ? own
-                ? t("Only you see it. Put everyone and everything in, look at what each will get, then publish it.")
-                : t("Only you and the group's admins see it. Put everyone and everything in, look at what each will get, then publish it.")
-              : t("Everyone in it sees it at once, and can add what they paid.")}
-          </span>
-        </div>
       </div>
     </Modal>
   );
@@ -357,53 +415,6 @@ export function MessageField({ id, value, onChange }: { id: string; value: strin
   );
 }
 
-/** Who else sees a split of its own: members picked, besides whoever started it and those in it. */
-export function SplitViewers({ v, members, onClose }: { v: SplitView; members: UserSummary[]; onClose: () => void }) {
-  const t = useT();
-  const toast = useToast();
-  const [pending, start] = useTransition();
-  const inIt = new Set(v.people.map((p) => p.user?.id).filter(Boolean));
-  const left = members.filter((m) => !inIt.has(m.id) && m.id !== v.createdBy);
-  const [picked, setPicked] = useState<Set<number>>(() => new Set(v.viewers.map((m) => m.id)));
-  const save = () =>
-    start(async () => {
-      const r = await setViewersAction(v.id, [...picked]);
-      if (!r.ok) return toast(r.error, { kind: "err" });
-      toast(picked.size ? t.n(picked.size, "{n} more member sees it now.", "{n} more members see it now.") : t("Only those in it see it now."));
-      onClose();
-    });
-  return (
-    <Modal
-      title={t("Who sees the split")}
-      onClose={onClose}
-      footer={
-        <>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            {t("Cancel")}
-          </button>
-          <button type="button" className={`btn btn-primary ${pending ? "loading" : ""}`} disabled={pending} onClick={save}>
-            {t("Save")}
-          </button>
-        </>
-      }
-    >
-      <div className="stack">
-        <p className="small muted" style={{ margin: 0 }}>
-          {t("Those in it always see it, and whoever started it. Pick who else may: they see everything, but aren't in it and pay nothing.")}
-        </p>
-        {left.length ? (
-          <div className="field">
-            <span className="label">{t("Who else sees it")}</span>
-            <MemberPicks members={left} picked={picked} onChange={setPicked} />
-          </div>
-        ) : (
-          <p className="small muted">{t("Everyone is in it already.")}</p>
-        )}
-      </div>
-    </Modal>
-  );
-}
-
 /** More people in it: the group's members (or the site's, for one of its own) not in it yet, and names written in. */
 export function AddPeople({ v, members, onClose }: { v: SplitView; members: UserSummary[]; onClose: () => void }) {
   const t = useT();
@@ -438,7 +449,7 @@ export function AddPeople({ v, members, onClose }: { v: SplitView; members: User
         {left.length ? (
           <div className="field">
             <span className="label">{t(v.groupId ? "From the group" : "Members")}</span>
-            <MemberPicks members={left} picked={picked} onChange={setPicked} />
+            <MemberChecklist id="ap-members" members={left} picked={picked} onChange={setPicked} startOpen />
           </div>
         ) : null}
         <div className="field">
