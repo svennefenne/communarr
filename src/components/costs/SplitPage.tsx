@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { ArrowLeft, Calculator, Check, Ellipsis, Eye, EyeOff, FileText, Megaphone, Pencil, Plus, Send, Trash2, Undo2, UserPlus } from "lucide-react";
+import { ArrowLeft, Calculator, Check, Ellipsis, Eye, EyeOff, FileText, ImageIcon, Lock, Megaphone, Pencil, Plus, Send, Trash2, Undo2, UserPlus, UsersRound } from "lucide-react";
 import { useLive, useT, useToast } from "@/components/app/AppProvider";
 import { Dropdown, useConfirm } from "@/components/ui/ui";
 import { relative } from "@/components/ui/Time";
@@ -11,7 +11,7 @@ import { balances, ctxOf, periodDays, settle, sharesOf, splitTotal, swishNumber,
 import type { UserSummary } from "@/lib/types";
 import { deleteSplitAction, markPaidAction, setCalcPublicAction, undoPaymentAction } from "@/app/actions/costs";
 import { ExpenseForm } from "./ExpenseForm";
-import { AddPeople, PersonForm, SplitSettings } from "./forms";
+import { AddPeople, PersonForm, SplitPicture, SplitSettings, SplitViewers } from "./forms";
 import { SendDialog } from "./SendDialog";
 import { dayLabel, dayRange, money, PersonMark, SpanLabel, SwishPay } from "./parts";
 
@@ -29,7 +29,14 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
   const { confirm, node } = useConfirm();
   const [, start] = useTransition();
   const [open, setOpen] = useState<
-    { kind: "expense"; e: SplitExpense | null } | { kind: "person"; p: SplitPerson } | { kind: "settings" } | { kind: "add" } | { kind: "send"; mode: "publish" | "send" } | null
+    | { kind: "expense"; e: SplitExpense | null }
+    | { kind: "person"; p: SplitPerson }
+    | { kind: "settings" }
+    | { kind: "picture" }
+    | { kind: "viewers" }
+    | { kind: "add" }
+    | { kind: "send"; mode: "publish" | "send" }
+    | null
   >(null);
   const preview = `${base}/${v.id}/preview`;
   const calc = `/api/costs/${v.id}/pdf?key=${v.pdfKey}`;
@@ -104,6 +111,14 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
               <button type="button" className="menu-item" data-close onClick={() => setOpen({ kind: "settings" })}>
                 <Pencil size={16} /> {t("Name, days and message")}
               </button>
+              {v.groupId === null ? (
+                <button type="button" className="menu-item" data-close onClick={() => setOpen({ kind: "viewers" })}>
+                  <UsersRound size={16} /> {t("Who sees the split")}
+                </button>
+              ) : null}
+              <button type="button" className="menu-item" data-close onClick={() => setOpen({ kind: "picture" })}>
+                <ImageIcon size={16} /> {v.background ? t("The picture behind the PDF") : t("A picture behind the PDF")}
+              </button>
               <Link href={preview} className="menu-item" data-close>
                 <Eye size={16} /> {v.draft ? t("Look it over") : t("Preview what each gets")}
               </Link>
@@ -146,7 +161,11 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
         <section className="panel cost-draft" aria-label={t("Draft")}>
           <span className="cost-draft-text">
             <span className="eyebrow">{t("Draft")}</span>
-            <span className="small">{t("Only you and the group's admins see it, and nobody hears of it. Put everyone and everything in, look at what each will get, then publish it.")}</span>
+            <span className="small">
+              {v.groupId === null
+                ? t("Only you see it, and nobody hears of it. Put everyone and everything in, look at what each will get, then publish it.")
+                : t("Only you and the group's admins see it, and nobody hears of it. Put everyone and everything in, look at what each will get, then publish it.")}
+            </span>
           </span>
           <span className="cost-draft-act">
             <Link href={preview} className="btn btn-ghost">
@@ -170,6 +189,7 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
           <span className="muted">{t("In all")}</span> <b className="mono">{money(total)} kr</b>
           <span className="muted"> · {t.n(v.people.length, "{n} person", "{n} people")}</span>
         </p>
+        <Where v={v} onEdit={() => setOpen({ kind: "viewers" })} />
         {v.calcPublic && v.expenses.length ? (
           <a className="cost-pdf small" href={calc} target="_blank" rel="noopener">
             <Calculator size={14} aria-hidden /> {t("The whole calculation, as a PDF")}
@@ -372,10 +392,42 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
       {open?.kind === "expense" ? <ExpenseForm v={v} expense={open.e} onClose={() => setOpen(null)} /> : null}
       {open?.kind === "person" ? <PersonForm v={v} p={open.p} onClose={() => setOpen(null)} /> : null}
       {open?.kind === "settings" ? <SplitSettings v={v} onClose={() => setOpen(null)} /> : null}
+      {open?.kind === "picture" ? <SplitPicture v={v} onClose={() => setOpen(null)} /> : null}
+      {open?.kind === "viewers" ? <SplitViewers v={v} members={members} onClose={() => setOpen(null)} /> : null}
       {open?.kind === "add" ? <AddPeople v={v} members={members} onClose={() => setOpen(null)} /> : null}
       {open?.kind === "send" ? <SendDialog v={v} mode={open.mode} preview={preview} onClose={() => setOpen(null)} onEditPerson={(p) => setOpen({ kind: "person", p })} /> : null}
       {node}
     </div>
+  );
+}
+
+/**
+ * Who sees it, under its total (not in a section: its head says whose it is): a group's members, or
+ * those in it and whoever else was picked (whoever runs it changes that here).
+ */
+function Where({ v, onEdit }: { v: SplitView; onEdit: () => void }) {
+  const t = useT();
+  if (v.group?.section) return null;
+  if (v.group)
+    return (
+      <p className="tiny muted cost-where">
+        <UsersRound size={13} aria-hidden /> {t("Everyone in {group} sees it.", { group: v.group.name })}
+      </p>
+    );
+  const names = v.viewers.map((m) => m.name);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")}${t(" and ")}${names.at(-1)}` : (names[0] ?? "");
+  const text = names.length ? t("Those in it see it, and {names}.", { names: list }) : t("Only those in it see it.");
+  return (
+    <p className="tiny muted cost-where">
+      <Lock size={13} aria-hidden />{" "}
+      {v.manage ? (
+        <button type="button" className="link" onClick={onEdit}>
+          {text}
+        </button>
+      ) : (
+        text
+      )}
+    </p>
   );
 }
 

@@ -4,6 +4,8 @@ import { requireUser } from "@/lib/auth";
 import { canPostInGroup, canReadGroup, groupRow } from "@/lib/groups";
 import { listPolls } from "@/lib/polls";
 import { getList, listLists } from "@/lib/lists";
+import { canSeeCosts, membersToPick, splitsOf } from "@/lib/costs";
+import { CostColumn } from "@/components/costs/SplitList";
 import { getSettings } from "@/lib/settings";
 import { PollCard } from "@/components/feed/PollCard";
 import { ListCardView } from "@/components/lists/ListCard";
@@ -15,8 +17,9 @@ import { GroupColumns } from "@/components/groups/GroupColumns";
 export const dynamic = "force-dynamic";
 
 /**
- * A group's polls and lists, side by side like on the polls page (one at a time where there's no
- * room for two), each with its New in the group. Either alone when the other's switched off.
+ * A group's polls, lists and shared costs, side by side like on the polls page (one at a time where
+ * there's no room for them all), each with its New in the group. Polls or lists alone when the other's
+ * switched off; shared costs for those who see the group's (its members: costs.ts canSeeCosts).
  */
 export default async function GroupPolls({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ kind?: string }> }) {
   const u = await requireUser();
@@ -29,6 +32,7 @@ export default async function GroupPolls({ params, searchParams }: { params: Pro
   const hasLists = s.features.lists;
   const both = hasPolls && hasLists;
   const { kind } = await searchParams;
+  const costs = canSeeCosts(u, g) ? splitsOf(u, g.id) : null;
   const can = canPostInGroup(u, g);
   const polls = hasPolls ? listPolls(u, { groupId: g.id, limit: 60 }) : [];
   const lists = hasLists ? listLists(u, { groupId: g.id }) : [];
@@ -39,8 +43,9 @@ export default async function GroupPolls({ params, searchParams }: { params: Pro
   return (
     <GroupColumns u={u} g={g}>
       <PollsAndLists
-        start={hasLists && (!hasPolls || kind === "lists") ? "lists" : "polls"}
-        counts={{ polls: polls.length, lists: lists.length }}
+        start={costs && kind === "costs" ? "costs" : hasLists && (!hasPolls || kind === "lists") ? "lists" : hasPolls ? "polls" : "costs"}
+        counts={{ polls: polls.length, lists: lists.length, costs: costs?.length ?? 0 }}
+        costs={costs ? <CostColumn cards={costs} n={costs.length} homes={[{ id: g.id, name: g.name, members: membersToPick(g.id) }]} me={u.id} empty={t("No shared costs in this group yet")} /> : undefined}
         polls={
           hasPolls ? (
             <section className="pl-col polls">

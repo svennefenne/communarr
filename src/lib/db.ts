@@ -776,7 +776,43 @@ const MIGRATIONS: string[] = [
   /* 33: the whole calculation (costLetter.ts wholePdf) shown to everyone who sees the split, not only to whoever runs it */ `
   alter table splits add column calc_public integer not null default 0;
   `,
+  /* 34: shared costs of their own (on the polls page), not only in a group: a split's group may be none,
+         and then whoever started it, those in it and the members picked (split_viewers) see it. A group
+         that's deleted leaves its splits to those in them (money owed doesn't go with it). Rebuilt with
+         the foreign keys off (FK_OFF), so its people, expenses and payments stay */ `
+  create table splits_new (
+    id integer primary key,
+    group_id integer references groups(id) on delete set null,
+    title text not null,
+    first_day text,
+    last_day text,
+    created_by integer references users(id) on delete set null,
+    sent_at integer,
+    sent_by integer references users(id) on delete set null,
+    published_at integer,
+    created_at integer not null,
+    updated_at integer not null,
+    message text not null default '',
+    background text,
+    background_opacity integer not null default 100,
+    calc_public integer not null default 0
+  );
+  insert into splits_new (id, group_id, title, first_day, last_day, created_by, sent_at, sent_by, published_at, created_at, updated_at, message, background, background_opacity, calc_public)
+    select id, group_id, title, first_day, last_day, created_by, sent_at, sent_by, published_at, created_at, updated_at, message, background, background_opacity, calc_public from splits;
+  drop table splits;
+  alter table splits_new rename to splits;
+  create index splits_group on splits(group_id, created_at);
+  create table split_viewers (
+    split_id integer not null references splits(id) on delete cascade,
+    user_id integer not null references users(id) on delete cascade,
+    primary key (split_id, user_id)
+  );
+  create index split_viewers_user on split_viewers(user_id);
+  `,
 ];
+
+/** migrations (by the version they make) that rebuild a table others point at: run with the foreign keys off, then checked */
+const FK_OFF = new Set([34]);
 
 function open(): Database.Database {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -791,11 +827,19 @@ function open(): Database.Database {
   let version = row ? Number(row.value) : 0;
   while (version < MIGRATIONS.length) {
     const sql = MIGRATIONS[version];
-    db.transaction(() => {
-      db.exec(sql);
-      version += 1;
-      db.prepare("insert into meta (key, value) values ('schema_version', ?) on conflict(key) do update set value = excluded.value").run(String(version));
-    })();
+    // (dropping a table with the foreign keys on would delete what points at it; they can only be switched outside a transaction)
+    const off = FK_OFF.has(version + 1);
+    if (off) db.pragma("foreign_keys = OFF");
+    try {
+      db.transaction(() => {
+        db.exec(sql);
+        if (off && (db.pragma("foreign_key_check") as unknown[]).length) throw new Error(`Migration ${version + 1} broke a foreign key.`);
+        version += 1;
+        db.prepare("insert into meta (key, value) values ('schema_version', ?) on conflict(key) do update set value = excluded.value").run(String(version));
+      })();
+    } finally {
+      if (off) db.pragma("foreign_keys = ON");
+    }
   }
   return db;
 }

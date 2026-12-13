@@ -18,31 +18,54 @@ import {
   updateSplit,
   setCalcPublic,
   setSplitMessage,
+  setSplitPicture,
+  setViewers,
+  pageOf,
   type ExpenseInput,
 } from "@/lib/costs";
 import { db } from "@/lib/db";
 import { groupRow } from "@/lib/groups";
 
-/** the section's pages, after a split changes (the open page also hears it live) */
+/** the pages a split is on, after it changes: the polls page, its own, its group's tab and section (the open page also hears it live) */
 function again(groupId: number | undefined) {
   const g = groupId ? groupRow(groupId) : null;
+  revalidatePath("/polls");
+  revalidatePath("/costs", "layout");
+  if (g) revalidatePath(`/groups/${g.slug}`, "layout");
   if (g?.section) revalidatePath(`/${g.section}`, "layout");
 }
 const splitOfPerson = (personId: number) => (db().prepare("select split_id from split_people where id = ?").get(personId) as { split_id: number } | undefined)?.split_id ?? 0;
 const splitOfExpense = (id: number) => (db().prepare("select split_id from split_expenses where id = ?").get(id) as { split_id: number } | undefined)?.split_id ?? 0;
 const splitOfPayment = (id: number) => (db().prepare("select split_id from split_payments where id = ?").get(id) as { split_id: number } | undefined)?.split_id ?? 0;
 
-export async function createSplitAction(groupId: number, input: { title: string; firstDay: string | null; lastDay: string | null; userIds: number[]; names: string[]; draft: boolean }) {
+/** a new split (in a group, or of its own: groupId null); its page */
+export async function createSplitAction(groupId: number | null, input: { title: string; firstDay: string | null; lastDay: string | null; userIds: number[]; names: string[]; viewers?: number[]; draft: boolean }) {
   return act((u) => {
     const id = createSplit(u, groupId, input);
-    again(groupId);
-    return id;
+    again(groupId ?? undefined);
+    return pageOf(groupId ? groupRow(groupId) : null, id);
   });
 }
 
-export async function updateSplitAction(splitId: number, input: { title: string; firstDay: string | null; lastDay: string | null; message: string; background: string | null; backgroundOpacity: number }) {
+export async function setViewersAction(splitId: number, userIds: number[]) {
+  return act((u) => {
+    setViewers(u, splitId, userIds);
+    again(undefined);
+    return true;
+  });
+}
+
+export async function updateSplitAction(splitId: number, input: { title: string; firstDay: string | null; lastDay: string | null; message: string }) {
   return act((u) => {
     updateSplit(u, splitId, input);
+    again(splitGroupOf(splitId)?.id);
+    return true;
+  });
+}
+
+export async function setSplitPictureAction(splitId: number, picture: string | null, opacity: number) {
+  return act((u) => {
+    setSplitPicture(u, splitId, picture, opacity);
     again(splitGroupOf(splitId)?.id);
     return true;
   });
@@ -67,7 +90,7 @@ export async function setCalcPublicAction(splitId: number, on: boolean) {
 export async function deleteSplitAction(splitId: number) {
   return act((u) => {
     const g = deleteSplit(u, splitId);
-    again(g.id);
+    again(g?.id);
     return true;
   });
 }

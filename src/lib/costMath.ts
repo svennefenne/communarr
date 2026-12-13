@@ -63,7 +63,13 @@ export interface SplitPayment {
 
 export interface SplitView {
   id: number;
-  groupId: number;
+  /** null: one of its own, not a group's */
+  groupId: number | null;
+  group: { id: number; name: string; slug: string; section: string | null } | null;
+  /** one of its own: the members picked to see it besides those in it (and whoever started it) */
+  viewers: UserSummary[];
+  /** its page */
+  href: string;
   title: string;
   /** to everyone in it, from whoever runs it: on the page, in the mail and in the PDF ('' for none) */
   message: string;
@@ -114,6 +120,12 @@ export interface SplitCard {
   /** your payments to make (biggest first) */
   pay: { to: string; amount: number }[];
   draft: boolean;
+  /** you started it */
+  own: boolean;
+  /** the group it's in (null: one of its own) */
+  group: { name: string } | null;
+  /** its page */
+  href: string;
   updatedAt: number;
 }
 

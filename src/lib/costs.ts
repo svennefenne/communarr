@@ -4,7 +4,7 @@ import { linkKey } from "./auth";
 import { costPdf, letterFile, personPart, wholeFile, wholePdf } from "./costLetter";
 import { db, now, tx } from "./db";
 import { UserError } from "./errors";
-import { canManageGroup, groupRow, inSection, memberIdsOf, type GroupRow } from "./groups";
+import { canManageGroup, groupRole, groupRow, inSection, memberIdsOf, postableGroups, type GroupRow } from "./groups";
 import { sendToMany } from "./hub";
 import { mailReady, maskEmail, normEmail, sendMail, validEmail, type Mail } from "./mail";
 import { costMail } from "./mailTemplates";
@@ -12,13 +12,16 @@ import { notify } from "./notify";
 import { cleanLine } from "./sanitize";
 import { getSettings } from "./settings";
 import { serverT, userT } from "./t";
-import { summaries, toUser, type User, type UserRow } from "./users";
+import type { UserSummary } from "./types";
+import { summaries, toUser, usersWho, type User, type UserRow } from "./users";
 import { AMOUNT_MAX, NAME_MAX, TEXT_MAX, balances, ctxOf, daysOf, formatPhone, kr, periodDays, settle, splitDays, splitTotal, swishLink, swishNumber, type SplitCard, type SplitMode, type SplitView } from "./costMath";
 
 /**
- * Shared costs in a group's section (as in a trip's or a week's): a split has who's in it, what each of
- * them paid for whom, and the money that has changed hands since; costMath.ts works out the rest. The
- * group's members see and are put in its splits; anyone in the group can start one. A split can have its
+ * Shared costs (as in a trip's or a week's): a split has who's in it, what each of them paid for whom,
+ * and the money that has changed hands since; costMath.ts works out the rest. A split is a group's (in
+ * its section, its tab, and on the polls page): the group's members see and are put in it, and anyone
+ * in the group can start one. Or it's one of its own (on the polls page): anyone can start one, put any
+ * members in it (and others without an account), and pick who else sees it. A split can have its
  * days (the week in the house), and each in it the days they were there, so what's for the whole stay is
  * shared by days. Whoever started it
  * and the group's admins say who's in it and who pays nothing, and send it out (each gets their part in
@@ -29,7 +32,8 @@ import { AMOUNT_MAX, NAME_MAX, TEXT_MAX, balances, ctxOf, daysOf, formatPhone, k
 
 interface SplitRow {
   id: number;
-  group_id: number;
+  /** null: one of its own (those in it and the members picked see it) */
+  group_id: number | null;
   title: string;
   first_day: string | null;
   last_day: string | null;
@@ -104,16 +108,33 @@ export function splitRow(id: number): SplitRow | null {
 const peopleRows = (splitId: number) => db().prepare("select * from split_people where split_id = ? order by ord, id").all(splitId) as PersonRow[];
 const personRow = (id: number) => (db().prepare("select * from split_people where id = ?").get(id) as PersonRow | undefined) ?? null;
 
-/** the group's members, once its section is open to them (and the site's admins) */
-export const canSeeCosts = (u: User, g: GroupRow) => inSection(u, g);
-const canManage = (u: User, g: GroupRow, s: SplitRow) => s.created_by === u.id || canManageGroup(u, g);
+/** A group's costs: its members (and the site's admins); a section's once it's open to its members. */
+export const canSeeCosts = (u: User, g: GroupRow) => (g.section ? inSection(u, g) : u.isAdmin || !!groupRole(g.id, u.id));
 
-/** A split and its group, where someone may see it (else it "is gone": not theirs to know about). */
-function access(u: User, splitId: number): { s: SplitRow; g: GroupRow } {
+const viewerIds = (splitId: number) => (db().prepare("select user_id from split_viewers where split_id = ?").all(splitId) as { user_id: number }[]).map((r) => r.user_id);
+
+/** Who sees a split: a group's, as its costs (canSeeCosts); one of its own, whoever started it, those in it and the members picked. */
+function sees(u: User, s: SplitRow, g: GroupRow | null): boolean {
+  if (g) return canSeeCosts(u, g);
+  return (
+    s.created_by === u.id ||
+    !!db().prepare("select 1 from split_people where split_id = ? and user_id = ?").get(s.id, u.id) ||
+    !!db().prepare("select 1 from split_viewers where split_id = ? and user_id = ?").get(s.id, u.id)
+  );
+}
+
+/**
+ * Who runs it: whoever started it, and a group's admins. One of its own is only theirs who started it
+ * (once they're gone, the site's admins who see it take it over).
+ */
+const canManage = (u: User, g: GroupRow | null, s: SplitRow) => s.created_by === u.id || (g ? canManageGroup(u, g) : s.created_by == null && u.isAdmin && sees(u, s, null));
+
+/** A split and its group (if it has one), where someone may see it (else it "is gone": not theirs to know about). */
+function access(u: User, splitId: number): { s: SplitRow; g: GroupRow | null } {
   const s = splitRow(splitId);
-  const g = s ? groupRow(s.group_id) : null;
+  const g = s?.group_id ? groupRow(s.group_id) : null;
   // (a draft is only theirs who run it)
-  if (!s || !g || !canSeeCosts(u, g) || (s.published_at == null && !canManage(u, g, s))) throw new CostError("That split is gone.");
+  if (!s || (s.group_id && !g) || !sees(u, s, g) || (s.published_at == null && !canManage(u, g, s))) throw new CostError("That split is gone.");
   return { s, g };
 }
 
@@ -123,24 +144,30 @@ function managed(u: User, splitId: number) {
   return a;
 }
 
-/** the split's page, and everyone looking at one of the group's splits sees it change */
-function changed(s: SplitRow) {
-  db().prepare("update splits set updated_at = ? where id = ?").run(now(), s.id);
-  sendToMany(memberIdsOf(s.group_id), "split", { id: s.id, group: s.group_id });
+/** who hears live that a split changed: its group's members; one of its own, whoever started it, those in it and those picked */
+function audience(s: SplitRow): number[] {
+  if (s.group_id) return memberIdsOf(s.group_id);
+  return [...new Set([s.created_by, ...peopleRows(s.id).map((p) => p.user_id), ...viewerIds(s.id)].filter((x): x is number => !!x))];
 }
 
-const pageOf = (g: GroupRow, splitId: number) => `/${g.section ?? `groups/${g.slug}`}/costs/${splitId}`;
+/** the split's page, and everyone looking at it (or at a list it's in) sees it change */
+function changed(s: SplitRow) {
+  db().prepare("update splits set updated_at = ? where id = ?").run(now(), s.id);
+  sendToMany(audience(s), "split", { id: s.id, group: s.group_id });
+}
+
+/** a split's page: in its group's section if it has one, else of its own */
+export const pageOf = (g: Pick<GroupRow, "section"> | null, splitId: number) => (g?.section ? `/${g.section}/costs/${splitId}` : `/costs/${splitId}`);
 
 /** the Swish number from someone's latest split, for the next one */
 function lastPhone(userId: number): string {
   return (db().prepare("select phone from split_people where user_id = ? and phone != '' order by id desc limit 1").get(userId) as { phone: string } | undefined)?.phone ?? "";
 }
 
-/** of these members, those who see the group's costs (not all, while its section is the admins' to try out) */
-function seers(g: GroupRow, ids: (number | null)[]): number[] {
+/** of these members, those who see the split (not all of a group's, while its section is the admins' to try out) */
+function seers(s: SplitRow, g: GroupRow | null, ids: (number | null)[]): number[] {
   const want = ids.filter((x): x is number => !!x);
-  if (g.section_open || !want.length) return want;
-  return (db().prepare(`select id from users where role = 'admin' and id in (${want.map(() => "?").join(",")})`).all(...want) as { id: number }[]).map((r) => r.id);
+  return want.length ? usersWho(want, (u) => sees(u, s, g)) : [];
 }
 
 /**
@@ -149,7 +176,7 @@ function seers(g: GroupRow, ids: (number | null)[]): number[] {
  * by mail, if whoever runs it gave an address. (Only with a mail server set up.) Members who don't see
  * the section yet (it's the admins' to try out) get nothing.
  */
-function reachOf(g: GroupRow, people: PersonRow[]): Map<number, { bell: boolean; mail: boolean; hidden: boolean; address: string }> {
+function reachOf(s: SplitRow, g: GroupRow | null, people: PersonRow[]): Map<number, { bell: boolean; mail: boolean; hidden: boolean; address: string }> {
   const ready = mailReady();
   const ids = people.map((p) => p.user_id).filter((x): x is number => !!x);
   const rows = ids.length ? (db().prepare(`select * from users where id in (${ids.map(() => "?").join(",")})`).all(...ids) as UserRow[]) : [];
@@ -161,7 +188,7 @@ function reachOf(g: GroupRow, people: PersonRow[]): Map<number, { bell: boolean;
         const r = byId.get(p.user_id);
         if (!r || r.banned) return [p.id, { bell: false, mail: false, hidden: false, address: "" }];
         const u = toUser(r);
-        if (!canSeeCosts(u, g)) return [p.id, { bell: false, mail: false, hidden: true, address: "" }];
+        if (!sees(u, s, g)) return [p.id, { bell: false, mail: false, hidden: true, address: "" }];
         const mail = ready && !!r.email && u.notify.costs.mail;
         return [p.id, { bell: true, mail, hidden: false, address: mail ? r.email! : "" }];
       }
@@ -202,7 +229,7 @@ function readParts(json: string): Record<number, number> {
 // ── reading ──
 
 export function splitView(u: User, splitId: number): SplitView | null {
-  let a: { s: SplitRow; g: GroupRow };
+  let a: { s: SplitRow; g: GroupRow | null };
   try {
     a = access(u, splitId);
   } catch {
@@ -210,17 +237,21 @@ export function splitView(u: User, splitId: number): SplitView | null {
   }
   const { s, g } = a;
   const people = peopleRows(s.id);
-  const users = summaries(people.map((p) => p.user_id!).filter(Boolean));
+  const viewers = g ? [] : viewerIds(s.id);
+  const users = summaries([...people.map((p) => p.user_id!).filter(Boolean), ...viewers]);
   const meRow = people.find((p) => p.user_id === u.id) ?? null;
   const manage = canManage(u, g, s);
   const mine = (personId: number) => people.find((p) => p.id === personId)?.user_id === u.id;
   const expenses = db().prepare("select * from split_expenses where split_id = ? order by day, created_at, id").all(s.id) as ExpenseRow[];
   const payments = db().prepare("select * from split_payments where split_id = ? order by day, id").all(s.id) as PaymentRow[];
   const sentBy = s.sent_by ? summaries([s.sent_by]).get(s.sent_by)?.name ?? null : null;
-  const reach = manage ? reachOf(g, people) : null;
+  const reach = manage ? reachOf(s, g, people) : null;
   return {
     id: s.id,
-    groupId: g.id,
+    groupId: g?.id ?? null,
+    group: g ? { id: g.id, name: g.name, slug: g.slug, section: g.section } : null,
+    viewers: viewers.flatMap((id) => (users.get(id) ? [users.get(id)!] : [])),
+    href: pageOf(g, s.id),
     title: s.title,
     message: s.message,
     background: s.background,
@@ -233,7 +264,7 @@ export function splitView(u: User, splitId: number): SplitView | null {
     sentBy,
     draft: s.published_at == null,
     mailOn: mailReady(),
-    trying: !g.section_open,
+    trying: !!g?.section && !g.section_open,
     people: people.map((p) => {
       const user = p.user_id ? users.get(p.user_id) ?? null : null;
       const r = reach?.get(p.id);
@@ -287,6 +318,9 @@ function cardOf(u: User, v: SplitView, updatedAt: number): SplitCard {
     settled: v.expenses.length > 0 && transfers.length === 0,
     pay: transfers.filter((t) => t.from === v.me).map((t) => ({ to: name(t.to), amount: t.amount })),
     draft: v.draft,
+    own: v.createdBy === u.id,
+    group: v.group ? { name: v.group.name } : null,
+    href: v.href,
     updatedAt,
   };
 }
@@ -300,23 +334,65 @@ export function splitsOf(u: User, groupId: number): SplitCard[] {
   });
 }
 
+/**
+ * Every split someone sees (the polls page): their own ones (started, in or picked to see) and their
+ * groups', the newest first.
+ */
+export function visibleSplits(u: User): SplitCard[] {
+  const rows = db()
+    .prepare(
+      `select s.id, s.updated_at from splits s where
+         (s.group_id is null and (s.created_by = ? or exists (select 1 from split_people p where p.split_id = s.id and p.user_id = ?) or exists (select 1 from split_viewers w where w.split_id = s.id and w.user_id = ?)))
+         or (s.group_id is not null and (? or s.group_id in (select group_id from group_members where user_id = ?)))
+       order by s.created_at desc, s.id desc`,
+    )
+    .all(u.id, u.id, u.id, u.isAdmin ? 1 : 0, u.id) as { id: number; updated_at: number }[];
+  return rows.flatMap((r) => {
+    const v = splitView(u, r.id);
+    return v ? [cardOf(u, v, r.updated_at)] : [];
+  });
+}
+
 /** The front's word on it: the newest split you're in that isn't settled (else the newest you're in). */
 export function myLatestSplit(u: User, groupId: number): SplitCard | null {
   const mine = splitsOf(u, groupId).filter((c) => c.mine !== null && !c.draft);
   return mine.find((c) => !c.settled && c.expenses > 0) ?? mine[0] ?? null;
 }
 
-/** The group's members, to put in a split (the site's admins can put them in from outside). */
-export function membersToPick(groupId: number) {
-  const ids = memberIdsOf(groupId);
+/** The group's members, to put in a split; for one of its own (no group), all the site's members. */
+export function membersToPick(groupId: number | null) {
+  const ids = groupId ? memberIdsOf(groupId) : (db().prepare("select id from users where banned = 0").all() as { id: number }[]).map((r) => r.id);
   const s = summaries(ids);
   return ids.flatMap((id) => (s.get(id) ? [s.get(id)!] : [])).sort((a, b) => a.name.localeCompare(b.name, "sv"));
 }
 
+/**
+ * Where someone can start a split, for the polls page's New: one of its own (any of the site's members
+ * in it) or in one of the groups whose costs they see (its members). Without groups, only the first.
+ */
+export function splitHomes(u: User): { id: number | null; name: string; members: UserSummary[] }[] {
+  const groups = getSettings().features.groups
+    ? postableGroups(u).filter((x) => {
+        const g = groupRow(x.id);
+        return !!g && canSeeCosts(u, g);
+      })
+    : [];
+  return [{ id: null, name: "", members: membersToPick(null) }, ...groups.map((x) => ({ id: x.id, name: x.name, members: membersToPick(x.id) }))];
+}
+
 // ── a split ──
 
-function insertPeople(splitId: number, groupId: number, userIds: number[], names: string[]) {
-  const members = new Set(memberIdsOf(groupId));
+/** members picked to see a split of its own (not those in it: they see it anyway) */
+function insertViewers(splitId: number, userIds: number[]) {
+  const inIt = new Set(peopleRows(splitId).map((p) => p.user_id));
+  const ok = new Set(membersToPick(null).map((m) => m.id));
+  const ins = db().prepare("insert or ignore into split_viewers (split_id, user_id) values (?, ?)");
+  for (const id of new Set(userIds)) if (Number.isInteger(id) && ok.has(id) && !inIt.has(id)) ins.run(splitId, id);
+}
+
+/** members (a group's, or any of the site's for one of its own) and names written in */
+function insertPeople(splitId: number, groupId: number | null, userIds: number[], names: string[]) {
+  const members = new Set(membersToPick(groupId).map((m) => m.id));
   const had = peopleRows(splitId);
   const taken = new Set(had.map((p) => p.user_id).filter(Boolean));
   let ord = Math.max(-1, ...had.map((p) => p.ord)) + 1;
@@ -335,9 +411,10 @@ function insertPeople(splitId: number, groupId: number, userIds: number[], names
   }
 }
 
-export function createSplit(u: User, groupId: number, o: { title: string; firstDay?: string | null; lastDay?: string | null; userIds: number[]; names?: string[]; draft?: boolean }): number {
-  const g = groupRow(groupId);
-  if (!g || !canSeeCosts(u, g)) throw new CostError("That group is gone.");
+/** A new split: in a group (its members see it), or of its own (groupId null: those in it and the members picked see it). */
+export function createSplit(u: User, groupId: number | null, o: { title: string; firstDay?: string | null; lastDay?: string | null; userIds: number[]; names?: string[]; viewers?: number[]; draft?: boolean }): number {
+  const g = groupId ? groupRow(groupId) : null;
+  if (groupId && (!g || !canSeeCosts(u, g))) throw new CostError("That group is gone.");
   const title = cleanLine(o.title, 80);
   if (!title) throw new CostError("Give it a name.");
   const period = cleanPeriod(o.firstDay, o.lastDay);
@@ -347,26 +424,34 @@ export function createSplit(u: User, groupId: number, o: { title: string; firstD
     const id = Number(
       db()
         .prepare("insert into splits (group_id, title, first_day, last_day, created_by, published_at, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(g.id, title, period.first, period.last, u.id, o.draft ? null : t, t, t).lastInsertRowid,
+        .run(g?.id ?? null, title, period.first, period.last, u.id, o.draft ? null : t, t, t).lastInsertRowid,
     );
-    insertPeople(id, g.id, ids, (o.names ?? []).slice(0, 50));
+    insertPeople(id, g?.id ?? null, ids, (o.names ?? []).slice(0, 50));
+    if (!g) insertViewers(id, (o.viewers ?? []).slice(0, 200));
     return id;
   });
 }
 
-/** its name, and its days (the days people were there are kept: those outside the new ones don't count) */
-export function updateSplit(u: User, splitId: number, o: { title: string; firstDay: string | null; lastDay: string | null; message: string; background: string | null; backgroundOpacity: number }) {
+/** its name, its days (the days people were there are kept: those outside the new ones don't count) and its message */
+export function updateSplit(u: User, splitId: number, o: { title: string; firstDay: string | null; lastDay: string | null; message: string }) {
   const { s } = managed(u, splitId);
   const name = cleanLine(o.title, 80);
   if (!name) throw new CostError("Give it a name.");
   const period = cleanPeriod(o.firstDay, o.lastDay);
-  const background = o.background || null;
-  // (a picture uploaded here, or the one it has)
-  if (background && background !== s.background && !/^\/media\/img\/\d{4}\/\d{2}\/[\w-]+\.webp$/.test(background)) throw new CostError("That picture can't be used.");
-  const opacity = Math.min(100, Math.max(5, Math.round(Number(o.backgroundOpacity) || 100)));
-  db().prepare("update splits set title = ?, first_day = ?, last_day = ?, message = ?, background = ?, background_opacity = ? where id = ?").run(name, period.first, period.last, cleanMessage(o.message), background, opacity, s.id);
+  db().prepare("update splits set title = ?, first_day = ?, last_day = ?, message = ? where id = ?").run(name, period.first, period.last, cleanMessage(o.message), s.id);
   // (what's for all its days is dated by its first, so it stays first in the list)
   if (period.first) db().prepare("update split_expenses set day = ? where split_id = ? and days is null").run(period.first, s.id);
+  changed(s);
+}
+
+/** The picture behind its PDF (its own: none, white pages, to begin with), and how much of it shows (%). */
+export function setSplitPicture(u: User, splitId: number, picture: string | null, opacity: number) {
+  const { s } = managed(u, splitId);
+  const background = picture || null;
+  // (a picture uploaded here, or the one it has)
+  if (background && background !== s.background && !/^\/media\/img\/\d{4}\/\d{2}\/[\w-]+\.webp$/.test(background)) throw new CostError("That picture can't be used.");
+  const shows = Math.min(100, Math.max(5, Math.round(Number(opacity) || 100)));
+  db().prepare("update splits set background = ?, background_opacity = ? where id = ?").run(background, shows, s.id);
   changed(s);
 }
 
@@ -394,10 +479,26 @@ export function setCalcPublic(u: User, splitId: number, on: boolean) {
   changed(s);
 }
 
-export function deleteSplit(u: User, splitId: number): GroupRow {
+/** Who else sees a split of its own (besides whoever started it and those in it): the members picked. */
+export function setViewers(u: User, splitId: number, userIds: number[]) {
   const { s, g } = managed(u, splitId);
+  if (g) throw new CostError("Everyone in {group} sees it.", { group: g.name });
+  // (those taken off hear it too, so their lists drop it)
+  const had = audience(s);
+  tx(() => {
+    db().prepare("delete from split_viewers where split_id = ?").run(s.id);
+    insertViewers(s.id, userIds.slice(0, 200));
+  });
+  changed(s);
+  const still = new Set(audience(s));
+  sendToMany(had.filter((id) => !still.has(id)), "split", { id: s.id, group: null });
+}
+
+export function deleteSplit(u: User, splitId: number): GroupRow | null {
+  const { s, g } = managed(u, splitId);
+  const who = audience(s);
   db().prepare("delete from splits where id = ?").run(s.id);
-  sendToMany(memberIdsOf(s.group_id), "split", { id: s.id, group: s.group_id });
+  sendToMany(who, "split", { id: s.id, group: s.group_id });
   return g;
 }
 
@@ -405,7 +506,7 @@ export function deleteSplit(u: User, splitId: number): GroupRow {
 
 export function addPeople(u: User, splitId: number, o: { userIds: number[]; names: string[] }) {
   const { s, g } = managed(u, splitId);
-  tx(() => insertPeople(s.id, g.id, o.userIds.filter((x) => Number.isInteger(x)).slice(0, 200), o.names.slice(0, 50)));
+  tx(() => insertPeople(s.id, g?.id ?? null, o.userIds.filter((x) => Number.isInteger(x)).slice(0, 200), o.names.slice(0, 50)));
   changed(s);
 }
 
@@ -553,7 +654,7 @@ export function markPaid(u: User, splitId: number, o: { from: number; to: number
   if (s.published_at == null) return;
   const names = summaries([from.user_id!, to.user_id!].filter(Boolean));
   const nameOf = (p: PersonRow) => (p.user_id ? names.get(p.user_id)?.name : null) ?? p.name;
-  notify(seers(g, [from.user_id, to.user_id]), {
+  notify(seers(s, g, [from.user_id, to.user_id]), {
     kind: "costs",
     actorId: u.id,
     title: "{title}: {from} has paid {amount} kr to {to}",
@@ -623,14 +724,14 @@ const tFor = (userId: number | null) => (userId ? userT(userId) : serverT());
  * Each one picked (everyone, unless some are) gets their part: in their bell, and by mail with the PDF
  * of it all where it can reach them (sendOut, publishSplit).
  */
-async function deliver(u: User, s: SplitRow, g: GroupRow, only: number[] | null): Promise<SendResult> {
+async function deliver(u: User, s: SplitRow, g: GroupRow | null, only: number[] | null): Promise<SendResult> {
   const v = splitView(u, s.id)!;
   if (!v.expenses.length) throw new CostError("There's nothing in it yet.");
   const pick = only ? new Set(only.map(Number)) : null;
   const people = v.people.filter((p) => !pick || pick.has(p.id));
   if (!people.length) throw new CostError("Pick who gets it.");
   if (throttled(`split-send:${s.id}`, 6, 60 * 60_000)) throw new CostError("It was sent out a moment ago. Wait a while before sending it again.");
-  const reach = reachOf(g, peopleRows(s.id));
+  const reach = reachOf(s, g, peopleRows(s.id));
   const bs = balances(v);
   const transfers = settle(v);
   const name = (id: number) => v.people.find((p) => p.id === id)?.name ?? "?";
@@ -693,7 +794,7 @@ export async function publishSplit(u: User, splitId: number, o: { send: boolean;
     }
   }
   notify(
-    seers(g, peopleRows(s.id).map((p) => p.user_id)),
+    seers(live, g, peopleRows(s.id).map((p) => p.user_id)),
     { kind: "costs", actorId: u.id, title: "{name} put you in {title}", body: "Add what you paid. Your part is worked out as you go.", vars: { name: u.name, title: s.title }, url: pageOf(g, s.id), tag: `split-${s.id}` },
   );
   changed(live);
@@ -733,13 +834,13 @@ export async function letterPreview(u: User, splitId: number, personId: number):
   if (!canManage(u, g, s)) return null;
   const v = splitView(u, s.id)!;
   // (as it'll go once the section is open to its members, if it isn't yet)
-  const r = reachOf({ ...g, section_open: 1 }, [p]).get(p.id)!;
+  const r = reachOf(s, g && { ...g, section_open: 1 }, [p]).get(p.id)!;
   const m = await letterMail(v, p.id, { to: r.address, by: u.name, member: !!p.user_id, url: pageOf(g, s.id), t: tFor(p.user_id) });
   return { to: r.address ? (p.user_id ? maskEmail(r.address) : r.address) : "", subject: m.subject, html: m.html };
 }
 
-/** a split's group (the actions revalidate its section) */
+/** a split's group (the actions revalidate its section and tab), null for one of its own */
 export function splitGroupOf(splitId: number): GroupRow | null {
   const s = splitRow(splitId);
-  return s ? groupRow(s.group_id) : null;
+  return s?.group_id ? groupRow(s.group_id) : null;
 }

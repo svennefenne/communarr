@@ -19,5 +19,5 @@ export default async function SectionCosts({ params }: { params: Promise<{ secti
   // (the layout says 404 too, but a page runs beside it)
   const g = sectionFor(u, (await params).section);
   if (!g) notFound();
-  return <SplitList cards={splitsOf(u, g.id)} groupId={g.id} base={`/${g.section}/costs`} members={membersToPick(g.id)} me={u.id} suggestion={`${g.name} ${new Date().getFullYear()}`} />;
+  return <SplitList cards={splitsOf(u, g.id)} home={{ id: g.id, name: g.name, members: membersToPick(g.id) }} me={u.id} suggestion={`${g.name} ${new Date().getFullYear()}`} />;
 }
