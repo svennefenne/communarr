@@ -71,6 +71,8 @@ export interface SplitView {
   background: string | null;
   /** how much of the picture shows, in % (5–100) */
   backgroundOpacity: number;
+  /** the whole calculation is shown to everyone who sees it (else only to whoever runs it) */
+  calcPublic: boolean;
   /** its days (YYYY-MM-DD), or null when none are given */
   firstDay: string | null;
   lastDay: string | null;

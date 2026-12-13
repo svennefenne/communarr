@@ -1,7 +1,7 @@
 import "server-only";
 import { mailOrigin, throttled } from "./accountMail";
 import { linkKey } from "./auth";
-import { costPdf, letterFile, personPart } from "./costLetter";
+import { costPdf, letterFile, personPart, wholeFile, wholePdf } from "./costLetter";
 import { db, now, tx } from "./db";
 import { UserError } from "./errors";
 import { canManageGroup, groupRow, inSection, memberIdsOf, type GroupRow } from "./groups";
@@ -42,6 +42,7 @@ interface SplitRow {
   message: string;
   background: string | null;
   background_opacity: number;
+  calc_public: number;
 }
 
 interface PersonRow {
@@ -224,6 +225,7 @@ export function splitView(u: User, splitId: number): SplitView | null {
     message: s.message,
     background: s.background,
     backgroundOpacity: s.background_opacity,
+    calcPublic: !!s.calc_public,
     firstDay: s.first_day,
     lastDay: s.last_day,
     createdBy: s.created_by,
@@ -382,6 +384,13 @@ const cleanMessage = (s: string) =>
 export function setSplitMessage(u: User, splitId: number, message: string) {
   const { s } = managed(u, splitId);
   db().prepare("update splits set message = ? where id = ?").run(cleanMessage(message), s.id);
+  changed(s);
+}
+
+/** show the whole calculation to everyone who sees the split, or only to whoever runs it again */
+export function setCalcPublic(u: User, splitId: number, on: boolean) {
+  const { s } = managed(u, splitId);
+  db().prepare("update splits set calc_public = ? where id = ?").run(on ? 1 : 0, s.id);
   changed(s);
 }
 
@@ -707,6 +716,15 @@ export async function letterPdf(u: User, splitId: number, personId: number): Pro
   const v = splitView(u, s.id)!;
   const by = (s.sent_by && v.sentBy) || u.name;
   return { file: letterFile(v, p.id), bytes: await costPdf(v, p.id, { t: tFor(p.user_id), by, site: getSettings().siteName }) };
+}
+
+/** The whole calculation: everyone's balance, who pays whom, and each one's share of each expense. For whoever runs the split, and for all who see it once it's shown to them. */
+export async function calculationPdf(u: User, splitId: number): Promise<{ file: string; bytes: Uint8Array }> {
+  const { s, g } = access(u, splitId);
+  if (!s.calc_public && !canManage(u, g, s)) throw new CostError("That split is gone.");
+  const v = splitView(u, s.id)!;
+  const t = tFor(u.id);
+  return { file: wholeFile(v, t), bytes: await wholePdf(v, { t, by: u.name, site: getSettings().siteName }) };
 }
 
 /** What someone's mail will be, for whoever runs the split to look at first: where it goes, and the mail itself. */

@@ -1,13 +1,14 @@
 import { getUser, userForLinkKey } from "@/lib/auth";
-import { CostError, letterPdf } from "@/lib/costs";
+import { calculationPdf, CostError, letterPdf } from "@/lib/costs";
 import { requestT } from "@/lib/t";
 
 export const dynamic = "force-dynamic";
 
 /**
  * GET /api/costs/<split>/pdf?person=<id>: someone's summary as the PDF that's mailed. For the person
- * themself, and for whoever runs the split (to look at before it goes). ?download makes it a file;
- * ?key (SplitView.pdfKey) lets it open without the log-in cookie.
+ * themself, and for whoever runs the split (to look at before it goes). Without ?person: the whole
+ * calculation, for whoever runs it. ?download makes it a file; ?key (SplitView.pdfKey) lets it open
+ * without the log-in cookie.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const url = new URL(req.url);
@@ -16,7 +17,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const t = await requestT();
   if (!user) return new Response(url.searchParams.has("key") ? t("The link has run out: open the page again and use the link there.") : t("Log in first."), { status: 401 });
   try {
-    const { file, bytes } = await letterPdf(user, Number((await params).id), Number(url.searchParams.get("person")));
+    const id = Number((await params).id);
+    const person = url.searchParams.get("person");
+    const { file, bytes } = person === null ? await calculationPdf(user, id) : await letterPdf(user, id, Number(person));
     const how = url.searchParams.has("download") ? "attachment" : "inline";
     return new Response(Buffer.from(bytes), {
       headers: {

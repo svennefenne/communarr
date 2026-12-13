@@ -773,6 +773,9 @@ const MIGRATIONS: string[] = [
   alter table splits add column background text;
   alter table splits add column background_opacity integer not null default 100;
   `,
+  /* 33: the whole calculation (costLetter.ts wholePdf) shown to everyone who sees the split, not only to whoever runs it */ `
+  alter table splits add column calc_public integer not null default 0;
+  `,
 ];
 
 function open(): Database.Database {
