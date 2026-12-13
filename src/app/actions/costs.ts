@@ -19,7 +19,6 @@ import {
   setCalcPublic,
   setSplitMessage,
   setSplitPicture,
-  setViewers,
   pageOf,
   type ExpenseInput,
 } from "@/lib/costs";
@@ -38,20 +37,12 @@ const splitOfPerson = (personId: number) => (db().prepare("select split_id from 
 const splitOfExpense = (id: number) => (db().prepare("select split_id from split_expenses where id = ?").get(id) as { split_id: number } | undefined)?.split_id ?? 0;
 const splitOfPayment = (id: number) => (db().prepare("select split_id from split_payments where id = ?").get(id) as { split_id: number } | undefined)?.split_id ?? 0;
 
-/** a new split (in a group, or of its own: groupId null); its page */
-export async function createSplitAction(groupId: number | null, input: { title: string; firstDay: string | null; lastDay: string | null; userIds: number[]; names: string[]; viewers?: number[]; draft: boolean }) {
+/** a new split (in a group, or of its own: groupId null, private or not); its page */
+export async function createSplitAction(groupId: number | null, input: { title: string; firstDay: string | null; lastDay: string | null; userIds: number[]; names: string[]; private?: boolean; draft: boolean }) {
   return act((u) => {
     const id = createSplit(u, groupId, input);
     again(groupId ?? undefined);
     return pageOf(groupId ? groupRow(groupId) : null, id);
-  });
-}
-
-export async function setViewersAction(splitId: number, userIds: number[]) {
-  return act((u) => {
-    setViewers(u, splitId, userIds);
-    again(undefined);
-    return true;
   });
 }
 
