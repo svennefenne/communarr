@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { Bell, Eye, Mail, Send } from "lucide-react";
+import { Bell, Eye, Mail, Send, TriangleAlert } from "lucide-react";
 import { useT, useToast } from "@/components/app/AppProvider";
 import { Modal } from "@/components/ui/ui";
 import { balances, type SplitPerson, type SplitView } from "@/lib/costMath";
@@ -54,6 +55,22 @@ export function sentWords(t: ReturnType<typeof useT>, r: SendResult) {
   return t("Sent: {what}.", { what: parts.join(t(" and ")) });
 }
 
+/** names, the first few of many: "Anna, Lisa, Per and 12 more" */
+function someNames(t: ReturnType<typeof useT>, names: string[], most = 6) {
+  return names.length > most ? t("{names} and {n} more", { names: names.slice(0, most - 1).join(", "), n: names.length - most + 1 }) : names.join(", ");
+}
+
+/** after a send: the words for whom it didn't reach, and whose mail failed (each its own toast) */
+export function sentTrouble(t: ReturnType<typeof useT>, r: SendResult): string[] {
+  return [
+    ...(r.missed.length ? [t("{names} got nothing: neither bell nor mail.", { names: someNames(t, r.missed) })] : []),
+    ...(r.failed.length ? [t("No mail could be sent to {names}.", { names: r.failed.join(", ") })] : []),
+  ];
+}
+
+/** does their part reach them: in their bell (not your own), or by mail */
+const reaches = (p: SplitPerson, me: number | null) => (!!p.reach?.bell && p.id !== me) || !!p.reach?.mail;
+
 /**
  * Publishing a draft (and sending everyone their part at once, or not yet), or sending a published one's
  * parts out again: who gets it, how it reaches them (bell, mail with the PDF), and a look at it first.
@@ -67,6 +84,10 @@ export function SendDialog({ v, mode, preview, onClose, onEditPerson }: { v: Spl
   const [picked, setPicked] = useState<Set<number>>(() => new Set(v.people.map((p) => p.id)));
   const bs = useMemo(() => new Map(balances(v).map((b) => [b.person.id, b.net])), [v]);
   const all = picked.size === v.people.length;
+  // (those picked besides you, and of them, who it reaches and who it doesn't)
+  const others = v.people.filter((p) => picked.has(p.id) && p.id !== v.me);
+  const reached = others.filter((p) => reaches(p, v.me)).length;
+  const missed = others.filter((p) => !reaches(p, v.me));
   const router = useRouter();
   const [message, setMessage] = useState(v.message);
   /** the message as written here, kept before the mails (and the preview) are made from it */
@@ -85,17 +106,10 @@ export function SendDialog({ v, mode, preview, onClose, onEditPerson }: { v: Spl
     start(async () => {
       if (!(await keep())) return;
       const only = all ? null : [...picked];
-      if (mode === "publish") {
-        const r = await publishSplitAction(v.id, { send, only });
-        if (!r.ok) return toast(r.error, { kind: "err" });
-        toast(r.data ? sentWords(t, r.data) : t("Published: everyone in it can see it now."));
-        if (r.data?.failed.length) toast(t("No mail could be sent to {names}.", { names: r.data.failed.join(", ") }), { kind: "err" });
-      } else {
-        const r = await sendOutAction(v.id, only);
-        if (!r.ok) return toast(r.error, { kind: "err" });
-        toast(sentWords(t, r.data));
-        if (r.data.failed.length) toast(t("No mail could be sent to {names}.", { names: r.data.failed.join(", ") }), { kind: "err" });
-      }
+      const r = mode === "publish" ? await publishSplitAction(v.id, { send, only }) : await sendOutAction(v.id, only);
+      if (!r.ok) return toast(r.error, { kind: "err" });
+      toast(r.data ? sentWords(t, r.data) : t("Published: everyone in it can see it now."));
+      for (const w of r.data ? sentTrouble(t, r.data) : []) toast(w, { kind: "err" });
       onClose();
     });
 
@@ -111,13 +125,46 @@ export function SendDialog({ v, mode, preview, onClose, onEditPerson }: { v: Spl
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             {t("Cancel")}
           </button>
-          <button type="button" className={`btn btn-primary ${pending ? "loading" : ""}`} disabled={pending || (send && !picked.size)} onClick={go}>
-            <Send size={15} /> {mode === "send" ? t("Send") : send ? t("Publish and send") : t("Publish")}
+          <button type="button" className={`btn btn-primary ${pending ? "loading" : ""}`} disabled={pending || (send && (!picked.size || (others.length > 0 && !reached)))} onClick={go}>
+            <Send size={15} />{" "}
+            {!send
+              ? t("Publish")
+              : !others.length || !reached
+                ? mode === "send"
+                  ? t("Send")
+                  : t("Publish and send")
+                : mode === "send"
+                  ? t.n(reached, "Send to {n}", "Send to {n}")
+                  : t.n(reached, "Publish and send to {n}", "Publish and send to {n}")}
           </button>
         </>
       }
     >
       <div className="stack">
+        {v.trying ? (
+          <div className="cost-warn" role="note">
+            <TriangleAlert size={18} aria-hidden />
+            <div>
+              <b>{t("Only admins see {group} yet", { group: v.group?.name ?? "" })}</b>
+              <p>{t("Nobody else sees the split or gets anything from it, neither bell nor mail, until the section is opened to the members.")}</p>
+              {v.group ? (
+                <Link href={`/groups/${v.group.slug}/settings`} className="link small">
+                  {t("Open it in the group's settings")}
+                </Link>
+              ) : null}
+            </div>
+          </div>
+        ) : send && missed.length ? (
+          <div className="cost-warn" role="note">
+            <TriangleAlert size={18} aria-hidden />
+            <div>
+              <b>{reached ? t.n(missed.length, "{n} of them gets nothing", "{n} of them get nothing") : t("Nobody else gets anything")}</b>
+              <p>
+                {t("{names}: neither bell nor mail. Why is beside each name below.", { names: someNames(t, missed.map((p) => p.name)) })}
+              </p>
+            </div>
+          </div>
+        ) : null}
         {mode === "publish" ? (
           <div className="cost-choice" role="radiogroup" aria-label={t("Publish")}>
             <label className={`cost-option ${send ? "on" : ""} ${has ? "" : "off"}`}>
@@ -181,7 +228,6 @@ export function SendDialog({ v, mode, preview, onClose, onEditPerson }: { v: Spl
                 );
               })}
             </ul>
-            {v.trying ? <span className="hint">{t("Only admins see the section yet: the others get nothing until it's opened to them.")}</span> : null}
             {!v.mailOn ? <span className="hint">{t("The site has no mail server set up, so it goes to their bells only.")}</span> : <span className="hint">{t("Members get the mail unless they've turned off shared costs by mail.")}</span>}
           </div>
         ) : null}
