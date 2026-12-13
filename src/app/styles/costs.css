@@ -761,6 +761,35 @@ label.cost-part-who {
 }
 
 /* publish: the two ways, as choices */
+/* before a send that won't reach everyone: said once, at the top, where it can't be missed */
+.cost-warn {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border: 1px solid rgb(var(--accent-2-rgb) / 0.45);
+  border-radius: var(--radius-sm);
+  background: rgb(var(--accent-2-rgb) / 0.1);
+}
+.cost-warn > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warn);
+}
+.cost-warn b {
+  display: block;
+  margin-bottom: 2px;
+}
+.cost-warn p {
+  margin: 0 0 4px;
+  font-size: 0.875rem;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.cost-warn p:last-child {
+  margin-bottom: 0;
+}
+
 .cost-choice {
   display: flex;
   flex-direction: column;

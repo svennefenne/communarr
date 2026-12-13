@@ -34,6 +34,7 @@ import { mailOrigin, rememberOrigin } from "@/lib/accountMail";
 import { fcmStatus } from "@/lib/fcm";
 import { AVATAR_PRESET_MAX, avatarPresets } from "@/lib/avatarPresets";
 import { AvatarsAdmin } from "@/components/admin/AvatarsAdmin";
+import { RoleGuide } from "@/components/admin/RoleGuide";
 
 export async function generateMetadata() {
   return { title: (await requestT())("Admin") };
@@ -142,6 +143,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           </Section>
           <Section id="members" title={t("Members")} icon={<Users size={18} />} hint={t("Roles, suspensions, closed accounts, password resets")} badge={o.pending}>
             <Members members={adminMembers(u)} groups={u.isAdmin ? groups : []} base={base} focus={focus ? Number(focus) : undefined} mail={mailReady()} />
+            {/* (where there's no room for them beside the page) */}
+            <details className="role-fold">
+              <summary>{t("What each role may do")}</summary>
+              <RoleGuide t={t} mine={u.role} />
+            </details>
           </Section>
           {admin ? (
             <Section id="invites" title={t("Invites & sign-up")} icon={<Mail size={18} />} hint={t("Who can join, and links to send")}>
@@ -208,6 +214,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             </>
           ) : null}
         </div>
+        <aside className="admin-roles" aria-labelledby="admin-roles-title">
+          <h2 id="admin-roles-title" className="eyebrow">
+            {t("Roles")}
+          </h2>
+          <RoleGuide t={t} mine={u.role} />
+        </aside>
       </div>
     </div>
   );

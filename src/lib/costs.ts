@@ -14,7 +14,7 @@ import { getSettings } from "./settings";
 import { serverT, userT } from "./t";
 import type { UserSummary } from "./types";
 import { summaries, toUser, usersWho, type User, type UserRow } from "./users";
-import { AMOUNT_MAX, NAME_MAX, TEXT_MAX, balances, ctxOf, daysOf, formatPhone, kr, periodDays, settle, splitDays, splitTotal, swishLink, swishNumber, type SplitCard, type SplitMode, type SplitView } from "./costMath";
+import { AMOUNT_MAX, NAME_MAX, TEXT_MAX, balances, ctxOf, daysOf, formatPhone, kr, periodDays, settle, splitDays, splitTotal, swishLink, swishNumber, type SplitCard, type SplitMode, type SplitPerson, type SplitView } from "./costMath";
 
 /**
  * Shared costs (as in a trip's or a week's): a split has who's in it, what each of them paid for whom,
@@ -664,6 +664,8 @@ export interface SendResult {
   mailed: number;
   /** whose mail couldn't be sent */
   failed: string[];
+  /** those picked that it doesn't reach at all (no bell, no mail: they don't see it, or have no address) */
+  missed: string[];
 }
 
 const firstName = (name: string) => name.split(" ")[0] || name;
@@ -716,11 +718,19 @@ async function deliver(u: User, s: SplitRow, g: GroupRow | null, only: number[] 
   if (!people.length) throw new CostError("Pick who gets it.");
   if (throttled(`split-send:${s.id}`, 6, 60 * 60_000)) throw new CostError("It was sent out a moment ago. Wait a while before sending it again.");
   const reach = reachOf(s, g, peopleRows(s.id));
+  const gets = (p: SplitPerson) => {
+    const r = reach.get(p.id);
+    return !!r && ((r.bell && p.user?.id !== u.id) || r.mail);
+  };
+  const others = people.filter((p) => p.user?.id !== u.id);
+  // (nothing goes out that nobody else would get: a section only its admins see yet, say)
+  if (others.length && !others.some(gets))
+    throw new CostError(g?.section && !g.section_open ? "Only admins see the section yet: nobody else would get anything. Open it to the members first." : "Nobody but you would get it: they don't see it, or have no address.");
   const bs = balances(v);
   const transfers = settle(v);
   const name = (id: number) => v.people.find((p) => p.id === id)?.name ?? "?";
   const url = pageOf(g, s.id);
-  const out: SendResult = { notified: 0, mailed: 0, failed: [] };
+  const out: SendResult = { notified: 0, mailed: 0, failed: [], missed: others.filter((p) => !gets(p)).map((p) => p.name) };
   const site = getSettings().siteName;
   for (const p of people) {
     const r = reach.get(p.id) ?? { bell: false, mail: false, address: "" };
