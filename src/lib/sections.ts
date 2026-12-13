@@ -29,7 +29,7 @@ export interface SectionLinks {
 
 /** the site's own pages, which a section's address can't be */
 const RESERVED = new Set([
-  "actions", "admin", "api", "cal", "calendar", "chat", "events", "forgot", "forum", "go", "groups", "icons", "invite", "lists", "login", "mail", "me", "media", "members",
+  "actions", "admin", "api", "cal", "calendar", "chat", "costs", "events", "forgot", "forum", "go", "groups", "icons", "invite", "lists", "login", "mail", "me", "media", "members",
   "news", "notifications", "offline", "polls", "posts", "reset", "saved", "search", "settings", "setup", "signup", "u", "voice", "sw.js", "manifest.webmanifest", "favicon.ico", "robots.txt",
 ]);
 

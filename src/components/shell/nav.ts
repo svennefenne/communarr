@@ -13,8 +13,8 @@ export interface Section {
   also?: string[];
 }
 
-/** Polls and lists: one place, on the polls page (the lists page leads there), shown while either is on. */
-const POLLS_LISTS: Section = { href: "/polls", label: "Polls & lists", icon: Vote, also: ["/lists"] };
+/** Polls and lists: one place, on the polls page (the lists page leads there), shown while either is on. Shared costs of their own are there too (/costs). */
+const POLLS_LISTS: Section = { href: "/polls", label: "Polls & lists", icon: Vote, also: ["/lists", "/costs"] };
 
 /** The place for polls and lists, named after what's switched on (null: neither). */
 export function pollsAndLists(f: Pick<Features, "polls" | "lists">): Section | null {

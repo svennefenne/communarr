@@ -451,9 +451,10 @@ a.cat-last:hover .cat-last-title {
   }
 }
 
-/* ── Polls and lists side by side (the polls page, where each column is a middle, as wide as it's
-   set: feed.css; a group's tab). With too little room for two, one at a time with a switch between
-   them: by the room they have (a group's tab has its side column beside it), not the screen ── */
+/* ── Polls, lists and shared costs side by side (the polls page, where each column is a middle, as
+   wide as it's set: feed.css; a group's tab). With too little room for a column each, one at a time
+   with a switch between them: by the room they have (a group's tab has its side column beside it), not
+   the screen. Three need more room than two ── */
 .pl-page {
   --pl-gap: 24px;
 }
@@ -466,6 +467,9 @@ a.cat-last:hover .cat-last-title {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--pl-gap);
   align-items: start;
+}
+.pl-wrap[data-n="3"] .pl-cols {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .pl-cols:has(> :only-child) {
   grid-template-columns: minmax(0, 1fr);
@@ -492,6 +496,7 @@ a.cat-last:hover .cat-last-title {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-strong);
+  white-space: nowrap;
 }
 .pl-n {
   font-family: var(--font-mono);
@@ -500,52 +505,65 @@ a.cat-last:hover .cat-last-title {
 }
 .pl-switch {
   display: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
 }
+.pl-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: none;
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.pl-switch button svg {
+  flex: none;
+}
+.pl-switch-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-switch button:hover {
+  color: var(--text);
+}
+.pl-switch button.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.pl-switch button.on .pl-n {
+  color: inherit;
+  opacity: 0.8;
+}
+/* one at a time: two below 760px of room, three below 1140px */
 @container (max-width: 759px) {
   .pl-cols {
     grid-template-columns: minmax(0, 1fr);
   }
-  .pl-cols[data-show="polls"] > .pl-col.lists,
-  .pl-cols[data-show="lists"] > .pl-col.polls {
+  .pl-cols[data-show="polls"] > .pl-col:not(.polls),
+  .pl-cols[data-show="lists"] > .pl-col:not(.lists),
+  .pl-cols[data-show="costs"] > .pl-col:not(.costs) {
     display: none;
   }
   .pl-switch {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px;
-    padding: 4px;
-    margin-bottom: 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: var(--surface-2);
-  }
-  .pl-switch button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    min-height: 40px;
-    padding: 6px 8px;
-    border: 0;
-    border-radius: calc(var(--radius-sm) - 2px);
-    background: none;
-    color: var(--muted);
-    font-weight: 800;
-    font-size: 0.78rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    cursor: pointer;
-  }
-  .pl-switch button:hover {
-    color: var(--text);
-  }
-  .pl-switch button.on {
-    background: var(--accent);
-    color: var(--on-accent);
-  }
-  .pl-switch button.on .pl-n {
-    color: inherit;
-    opacity: 0.8;
   }
   /* (the switch names them: a column's head is just its New) */
   .pl-cols:not(:has(> :only-child)) .pl-col-h {
@@ -556,6 +574,36 @@ a.cat-last:hover .cat-last-title {
   }
   .pl-cols:not(:has(> :only-child)) .pl-col-h:not(:has(.btn)) {
     display: none;
+  }
+}
+@container (max-width: 1139px) {
+  .pl-wrap[data-n="3"] .pl-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pl-wrap[data-n="3"] .pl-cols[data-show="polls"] > .pl-col:not(.polls),
+  .pl-wrap[data-n="3"] .pl-cols[data-show="lists"] > .pl-col:not(.lists),
+  .pl-wrap[data-n="3"] .pl-cols[data-show="costs"] > .pl-col:not(.costs) {
+    display: none;
+  }
+  .pl-wrap[data-n="3"] .pl-switch {
+    display: grid;
+  }
+  .pl-wrap[data-n="3"] .pl-col-h {
+    justify-content: flex-end;
+  }
+  .pl-wrap[data-n="3"] .pl-col-h > :not(.btn) {
+    display: none;
+  }
+  .pl-wrap[data-n="3"] .pl-col-h:not(:has(.btn)) {
+    display: none;
+  }
+}
+/* (narrow: three names don't fit beside their icons and counts) */
+@container (max-width: 419px) {
+  .pl-wrap[data-n="3"] .pl-switch button {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.7rem;
   }
 }
 
@@ -2161,6 +2209,11 @@ div.backdrop-tile {
 }
 .custom-repeat-sum {
   margin: 2px 0 0;
+}
+
+.kind-icon.cost {
+  background: color-mix(in srgb, var(--stripe-2) 20%, transparent);
+  color: color-mix(in srgb, var(--stripe-2) 80%, var(--text-strong));
 }
 
 /* ── Lists: tables of the author's making, filled in together ── */

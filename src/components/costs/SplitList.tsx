@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { HandCoins, Plus } from "lucide-react";
+import { HandCoins, Plus, UsersRound } from "lucide-react";
 import { useLive, useT } from "@/components/app/AppProvider";
 import { Empty } from "@/components/ui/ui";
 import { Widget } from "@/components/home/Widgets";
+import { PlColumnHead } from "@/components/polls/PollsAndLists";
 import type { SplitCard } from "@/lib/costMath";
-import type { UserSummary } from "@/lib/types";
-import { NewSplit } from "./forms";
+import { NewSplit, type SplitHome } from "./forms";
 import { dayRange, money } from "./parts";
 
 /** what a split means for you, in a word and a colour */
@@ -22,13 +22,72 @@ export function MineLine({ c }: { c: SplitCard }) {
   return <span className="cost-state even">{c.settled ? t("Settled") : t("You're even")}</span>;
 }
 
+/** A split as a card: its days, how many expenses, its name, the total, and what it means for you (and its group, where splits of many are shown). */
+export function CostCard({ c, group = false }: { c: SplitCard; group?: boolean }) {
+  const t = useT();
+  return (
+    <Link href={c.href} className="panel cost-card">
+      {c.draft ? <span className="cost-card-draft">{t("Draft")}</span> : null}
+      <span className="eyebrow">{[dayRange(c.from, c.to), t.n(c.expenses, "{n} expense", "{n} expenses")].filter(Boolean).join(" · ")}</span>
+      <b className="display cost-card-title">{c.title}</b>
+      <span className="cost-card-total">
+        <b className="mono">{money(c.total)} kr</b> <span className="muted small">· {t.n(c.people, "{n} person", "{n} people")}</span>
+      </span>
+      <span className="cost-card-foot">
+        <MineLine c={c} />
+        {group && c.group ? (
+          <span className="tiny muted cost-card-group">
+            <UsersRound size={13} aria-hidden /> {c.group.name}
+          </span>
+        ) : null}
+      </span>
+    </Link>
+  );
+}
+
+/**
+ * Shared costs as a column beside the polls and lists (the polls page, a group's tab): the splits as
+ * cards, its New (where homes says it can go), and the page again when one of them changes.
+ */
+export function CostColumn({ cards, n, homes, me, empty, middle, group }: { cards: SplitCard[]; n: number; homes: SplitHome[] | null; me: number; empty: string; middle?: boolean; group?: boolean }) {
+  const t = useT();
+  const router = useRouter();
+  const [making, setMaking] = useState(false);
+  useLive("split", () => router.refresh());
+  const add = homes?.length ? (
+    <button type="button" className="btn btn-sm" onClick={() => setMaking(true)}>
+      <Plus size={14} /> {t("New split")}
+    </button>
+  ) : null;
+  return (
+    <section className="pl-col costs" data-middle={middle || undefined}>
+      <PlColumnHead kind="costs" n={n} action={add} />
+      <div className="stack loose">
+        {cards.map((c) => (
+          <CostCard key={c.id} c={c} group={group} />
+        ))}
+        {!cards.length ? (
+          <Empty icon={<HandCoins size={24} />} title={empty}>
+            {homes?.length ? (
+              <button type="button" className="link" onClick={() => setMaking(true)}>
+                {t("Split the costs of something")}
+              </button>
+            ) : null}
+          </Empty>
+        ) : null}
+      </div>
+      {making && homes?.length ? <NewSplit homes={homes} me={me} suggestion="" onClose={() => setMaking(false)} /> : null}
+    </section>
+  );
+}
+
 /** A section's splits as cards (the newest first), and making a new one. */
-export function SplitList({ cards, groupId, base, members, me, suggestion }: { cards: SplitCard[]; groupId: number; base: string; members: UserSummary[]; me: number; suggestion: string }) {
+export function SplitList({ cards, home, me, suggestion }: { cards: SplitCard[]; home: SplitHome; me: number; suggestion: string }) {
   const t = useT();
   const router = useRouter();
   const [making, setMaking] = useState(false);
   useLive("split", (d) => {
-    if ((d as { group: number }).group === groupId) router.refresh();
+    if ((d as { group: number | null }).group === home.id) router.refresh();
   });
   return (
     <>
@@ -45,15 +104,7 @@ export function SplitList({ cards, groupId, base, members, me, suggestion }: { c
       {cards.length ? (
         <div className="cost-cards">
           {cards.map((c) => (
-            <Link key={c.id} href={`${base}/${c.id}`} className="panel cost-card">
-              {c.draft ? <span className="cost-card-draft">{t("Draft")}</span> : null}
-              <span className="eyebrow">{[dayRange(c.from, c.to), t.n(c.expenses, "{n} expense", "{n} expenses")].filter(Boolean).join(" · ")}</span>
-              <b className="display cost-card-title">{c.title}</b>
-              <span className="cost-card-total">
-                <b className="mono">{money(c.total)} kr</b> <span className="muted small">· {t.n(c.people, "{n} person", "{n} people")}</span>
-              </span>
-              <MineLine c={c} />
-            </Link>
+            <CostCard key={c.id} c={c} />
           ))}
         </div>
       ) : (
@@ -68,7 +119,7 @@ export function SplitList({ cards, groupId, base, members, me, suggestion }: { c
           </Empty>
         </div>
       )}
-      {making ? <NewSplit groupId={groupId} base={base} members={members} me={me} suggestion={suggestion} onClose={() => setMaking(false)} /> : null}
+      {making ? <NewSplit homes={[home]} me={me} suggestion={suggestion} onClose={() => setMaking(false)} /> : null}
     </>
   );
 }

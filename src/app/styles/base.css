@@ -213,6 +213,13 @@ hr {
 .link:hover {
   text-decoration-color: currentColor;
 }
+/* (a button that reads as a link) */
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
 .err-text {
   color: var(--err);
 }

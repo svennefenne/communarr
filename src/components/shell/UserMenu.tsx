@@ -26,7 +26,7 @@ export function showFeedWidth(px: number) {
 }
 /**
  * The page's middle, the part the slider sets (data-middle): the front page's feed, the chat's room,
- * a forum's pages, a poll's or a list's, and the polls page's columns (polls and lists side by side,
+ * a forum's pages, a poll's or a list's, and the polls page's columns (polls, lists and shared costs side by side,
  * each a middle of its own). None: no slider here.
  */
 const middle = () => document.querySelector<HTMLElement>("[data-middle]");
