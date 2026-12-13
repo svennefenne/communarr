@@ -379,7 +379,7 @@ export function MyPart({ v, me, net, transfers, message, onPaid, onEditMe }: { v
         ) : null}
         {me.exempt ? <p className="small muted">{t("You pay nothing{why}, but you get back what you paid.", { why: me.note ? ` (${me.note})` : "" })}</p> : null}
         {v.expenses.length ? (
-          <a className="cost-pdf small" href={`/api/costs/${v.id}/pdf?person=${me.id}`} target="_blank" rel="noopener">
+          <a className="cost-pdf small" href={`/api/costs/${v.id}/pdf?person=${me.id}&key=${v.pdfKey}`} target="_blank" rel="noopener">
             <FileText size={14} aria-hidden /> {t("Everything, as a PDF")}
           </a>
         ) : null}

@@ -6,6 +6,8 @@ import { NextResponse, type NextRequest } from "next/server";
  */
 const OPEN = [/^\/login$/, /^\/setup$/, /^\/signup$/, /^\/invite\//, /^\/reset\//, /^\/forgot$/, /^\/mail\//, /^\/api\/mail\//, /^\/api\/health$/, /^\/api\/app\/login$/, /^\/manifest\.webmanifest$/, /^\/sw\.js$/, /^\/icons\//, /^\/media\/bg\//, /^\/media\/logo\//, /^\/offline$/, /^\/cal\//, /^\/api\/dev\//];
 
+const KEYED = [/^\/api\/costs\/\d+\/pdf$/];
+
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   // the server's own apps (/friends-0.1.0.apk, /friends-desktop-0.1.0-linux-x86_64.AppImage, …, in the
@@ -17,6 +19,8 @@ export function proxy(req: NextRequest) {
   }
   if (OPEN.some((r) => r.test(pathname))) return NextResponse.next();
   if (req.cookies.has("hd_session")) return NextResponse.next();
+  // links with a key of their own (lib/auth.ts linkKey), for the apps, which open them in the system's browser: the route checks it
+  if (KEYED.some((r) => r.test(pathname)) && req.nextUrl.searchParams.has("key")) return NextResponse.next();
   if (pathname.startsWith("/api/") || pathname.startsWith("/media/")) return new NextResponse("Log in first", { status: 401 });
   const url = req.nextUrl.clone();
   url.pathname = "/login";

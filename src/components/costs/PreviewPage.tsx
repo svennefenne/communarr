@@ -32,7 +32,7 @@ export function PreviewPage({ v, as, mail, base, site, groupName }: { v: SplitVi
   const bs = useMemo(() => new Map(balances(v).map((b) => [b.person.id, b.net])), [v]);
   const transfers = useMemo(() => settle(v), [v]);
   const page = `${base}/${v.id}`;
-  const pdf = p ? `/api/costs/${v.id}/pdf?person=${p.id}` : "";
+  const pdf = p ? `/api/costs/${v.id}/pdf?person=${p.id}&key=${v.pdfKey}` : "";
   // (links in the mail open beside it, not inside the frame)
   const doc = mail ? mail.html.replace("<head>", '<head><base target="_blank">') : "";
 

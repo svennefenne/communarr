@@ -1,5 +1,6 @@
 import "server-only";
 import { mailOrigin, throttled } from "./accountMail";
+import { linkKey } from "./auth";
 import { costPdf, letterFile, personPart } from "./costLetter";
 import { db, now, tx } from "./db";
 import { UserError } from "./errors";
@@ -257,6 +258,7 @@ export function splitView(u: User, splitId: number): SplitView | null {
     me: meRow?.id ?? null,
     manage,
     add: manage || !!meRow,
+    pdfKey: linkKey(u.id, `/api/costs/${s.id}/pdf`),
   };
 }
 
