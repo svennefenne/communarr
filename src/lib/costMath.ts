@@ -65,6 +65,10 @@ export interface SplitView {
   id: number;
   groupId: number;
   title: string;
+  /** to everyone in it, from whoever runs it: on the page, in the mail and in the PDF ('' for none) */
+  message: string;
+  /** a picture behind the PDF's pages (an upload's /media/… path) */
+  background: string | null;
   /** its days (YYYY-MM-DD), or null when none are given */
   firstDay: string | null;
   lastDay: string | null;

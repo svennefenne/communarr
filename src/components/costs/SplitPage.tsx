@@ -95,7 +95,7 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
           {v.manage ? (
             <Dropdown label={t("More")} className="icon-btn" button={<Ellipsis size={18} />}>
               <button type="button" className="menu-item" data-close onClick={() => setOpen({ kind: "settings" })}>
-                <Pencil size={16} /> {t("Name and days")}
+                <Pencil size={16} /> {t("Name, days and message")}
               </button>
               <Link href={preview} className="menu-item" data-close>
                 <Eye size={16} /> {v.draft ? t("Look it over") : t("Preview what each gets")}
@@ -150,6 +150,7 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
             {t("Sent out {when} by {name}.", { when: relative(v.sentAt), name: v.sentBy ?? "?" })}
           </p>
         ) : null}
+        {v.message ? <p className="cost-message">{v.message}</p> : null}
       </header>
 
       {me ? <MyPart v={v} me={me.person} net={me.net} transfers={transfers} message={message} onPaid={paid} onEditMe={() => setOpen({ kind: "person", p: me.person })} /> : null}

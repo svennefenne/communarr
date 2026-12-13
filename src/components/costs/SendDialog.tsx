@@ -1,13 +1,14 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { Bell, Eye, Mail, Send } from "lucide-react";
 import { useT, useToast } from "@/components/app/AppProvider";
 import { Modal } from "@/components/ui/ui";
 import { balances, type SplitPerson, type SplitView } from "@/lib/costMath";
-import { publishSplitAction, sendOutAction } from "@/app/actions/costs";
+import { publishSplitAction, sendOutAction, setSplitMessageAction } from "@/app/actions/costs";
 import type { SendResult } from "@/lib/costs";
+import { MessageField } from "./forms";
 import { money, PersonMark } from "./parts";
 
 /** what someone's part comes to, in a few words */
@@ -66,9 +67,23 @@ export function SendDialog({ v, mode, preview, onClose, onEditPerson }: { v: Spl
   const [picked, setPicked] = useState<Set<number>>(() => new Set(v.people.map((p) => p.id)));
   const bs = useMemo(() => new Map(balances(v).map((b) => [b.person.id, b.net])), [v]);
   const all = picked.size === v.people.length;
+  const router = useRouter();
+  const [message, setMessage] = useState(v.message);
+  /** the message as written here, kept before the mails (and the preview) are made from it */
+  const keep = async () => {
+    if (message === v.message) return true;
+    const r = await setSplitMessageAction(v.id, message);
+    if (!r.ok) toast(r.error, { kind: "err" });
+    return r.ok;
+  };
+  const look = () =>
+    start(async () => {
+      if (await keep()) router.push(preview);
+    });
 
   const go = () =>
     start(async () => {
+      if (!(await keep())) return;
       const only = all ? null : [...picked];
       if (mode === "publish") {
         const r = await publishSplitAction(v.id, { send, only });
@@ -90,9 +105,9 @@ export function SendDialog({ v, mode, preview, onClose, onEditPerson }: { v: Spl
       onClose={onClose}
       footer={
         <>
-          <Link href={preview} className="btn btn-ghost" style={{ marginRight: "auto" }}>
+          <button type="button" className="btn btn-ghost" style={{ marginRight: "auto" }} disabled={pending} onClick={look}>
             <Eye size={15} /> {t("Look it over")}
-          </Link>
+          </button>
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             {t("Cancel")}
           </button>
@@ -170,6 +185,7 @@ export function SendDialog({ v, mode, preview, onClose, onEditPerson }: { v: Spl
             {!v.mailOn ? <span className="hint">{t("The site has no mail server set up, so it goes to their bells only.")}</span> : <span className="hint">{t("Members get the mail unless they've turned off shared costs by mail.")}</span>}
           </div>
         ) : null}
+        {send ? <MessageField id="send-message" value={message} onChange={setMessage} /> : null}
       </div>
     </Modal>
   );

@@ -104,6 +104,24 @@
   font-size: 1.15rem;
   color: var(--text-strong);
 }
+/* the message to everyone, from whoever runs it: its own lines kept, an amber edge as in the mail and the PDF */
+.cost-message {
+  margin: 6px 0 0;
+  max-width: 62ch;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--accent-2);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+/* the picture behind the PDF, as a small page */
+.cost-backdrop {
+  width: 96px;
+  aspect-ratio: 210 / 297;
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
 
 /* your part: the first thing, its edge in what it means for you */
 .cost-mine {

@@ -39,6 +39,8 @@ interface SplitRow {
   published_at: number | null;
   created_at: number;
   updated_at: number;
+  message: string;
+  background: string | null;
 }
 
 interface PersonRow {
@@ -218,6 +220,8 @@ export function splitView(u: User, splitId: number): SplitView | null {
     id: s.id,
     groupId: g.id,
     title: s.title,
+    message: s.message,
+    background: s.background,
     firstDay: s.first_day,
     lastDay: s.last_day,
     createdBy: s.created_by,
@@ -347,14 +351,34 @@ export function createSplit(u: User, groupId: number, o: { title: string; firstD
 }
 
 /** its name, and its days (the days people were there are kept: those outside the new ones don't count) */
-export function updateSplit(u: User, splitId: number, o: { title: string; firstDay: string | null; lastDay: string | null }) {
+export function updateSplit(u: User, splitId: number, o: { title: string; firstDay: string | null; lastDay: string | null; message: string; background: string | null }) {
   const { s } = managed(u, splitId);
   const name = cleanLine(o.title, 80);
   if (!name) throw new CostError("Give it a name.");
   const period = cleanPeriod(o.firstDay, o.lastDay);
-  db().prepare("update splits set title = ?, first_day = ?, last_day = ? where id = ?").run(name, period.first, period.last, s.id);
+  const background = o.background || null;
+  // (a picture uploaded here, or the one it has)
+  if (background && background !== s.background && !/^\/media\/img\/\d{4}\/\d{2}\/[\w-]+\.webp$/.test(background)) throw new CostError("That picture can't be used.");
+  db().prepare("update splits set title = ?, first_day = ?, last_day = ?, message = ?, background = ? where id = ?").run(name, period.first, period.last, cleanMessage(o.message), background, s.id);
   // (what's for all its days is dated by its first, so it stays first in the list)
   if (period.first) db().prepare("update split_expenses set day = ? where split_id = ? and days is null").run(period.first, s.id);
+  changed(s);
+}
+
+/** a message to everyone in it: plain text, its lines kept (at most a few, and not too long) */
+const cleanMessage = (s: string) =>
+  String(s ?? "")
+    .split(/\r?\n/)
+    .map((l) => cleanLine(l, 1000))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, 1000);
+
+/** Only the message (written as it's sent out). */
+export function setSplitMessage(u: User, splitId: number, message: string) {
+  const { s } = managed(u, splitId);
+  db().prepare("update splits set message = ? where id = ?").run(cleanMessage(message), s.id);
   changed(s);
 }
 
@@ -565,6 +589,7 @@ async function letterMail(v: SplitView, personId: number, o: { to: string; by: s
     name: firstName(me.name),
     by: o.by,
     title: v.title,
+    message: v.message,
     pay: part.pay.map((tr) => {
       const q = person(tr.to);
       const number = swishNumber(q.phone);

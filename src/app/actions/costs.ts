@@ -16,6 +16,7 @@ import {
   undoPayment,
   updatePerson,
   updateSplit,
+  setSplitMessage,
   type ExpenseInput,
 } from "@/lib/costs";
 import { db } from "@/lib/db";
@@ -38,9 +39,17 @@ export async function createSplitAction(groupId: number, input: { title: string;
   });
 }
 
-export async function updateSplitAction(splitId: number, input: { title: string; firstDay: string | null; lastDay: string | null }) {
+export async function updateSplitAction(splitId: number, input: { title: string; firstDay: string | null; lastDay: string | null; message: string; background: string | null }) {
   return act((u) => {
     updateSplit(u, splitId, input);
+    again(splitGroupOf(splitId)?.id);
+    return true;
+  });
+}
+
+export async function setSplitMessageAction(splitId: number, message: string) {
+  return act((u) => {
+    setSplitMessage(u, splitId, message);
     again(splitGroupOf(splitId)?.id);
     return true;
   });

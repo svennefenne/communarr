@@ -1,6 +1,8 @@
 import "server-only";
-import { PDFDocument, PDFString, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB } from "pdf-lib";
+import { PDFDocument, PDFString, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB } from "pdf-lib";
+import sharp from "sharp";
 import { encode } from "uqr";
+import { mediaFile } from "./uploads";
 import type { T } from "./i18n";
 import { balances, ctxOf, dayText, formatPhone, kr, periodDays, rangeText, settle, sharesOf, spanText, splitDays, splitTotal, swishLink, swishNumber, swishQrText, type SplitView, type Transfer } from "./costMath";
 
@@ -8,8 +10,9 @@ import { balances, ctxOf, dayText, formatPhone, kr, periodDays, rangeText, settl
  * What each person in a split gets when it's sent out (as in Noterat): a PDF with everything, their part
  * first (with a Swish QR code for each payment, and a link to tap for someone reading on their phone),
  * then every expense with their share of it, everyone's balance (with the days they were there, or that
- * they pay nothing), and who pays whom. The same PDF is mailed, downloaded and previewed. A4, pdf-lib's
- * Helvetica (Latin-1: å, ä, ö, é; anything else becomes "?", and emoji go), in the reader's language.
+ * they pay nothing), and who pays whom. The split's message comes first, and its picture is behind every
+ * page. The same PDF is mailed, downloaded and previewed. A4, pdf-lib's Helvetica (Latin-1: å, ä, ö, é;
+ * anything else becomes "?", and emoji go), in the reader's language.
  */
 
 export interface LetterOptions {
@@ -72,6 +75,18 @@ const W = 595.28;
 const H = 841.89;
 const M = 48;
 
+/** the split's picture, for behind every page: a JPEG on white (pdf-lib takes JPEG and PNG; uploads are WebP), at about 200 dpi */
+async function backdrop(pdf: PDFDocument, url: string | null): Promise<PDFImage | null> {
+  const file = url?.startsWith("/media/") ? mediaFile(url.slice("/media/".length).split("/")) : null;
+  if (!file) return null;
+  try {
+    const jpg = await sharp(file).flatten({ background: "#ffffff" }).resize(1654, 2339, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
+    return await pdf.embedJpg(jpg);
+  } catch {
+    return null;
+  }
+}
+
 export async function costPdf(v: SplitView, personId: number, o: LetterOptions): Promise<Uint8Array> {
   const { t } = o;
   const locale = t.locale ?? "en-GB";
@@ -90,11 +105,21 @@ export async function costPdf(v: SplitView, personId: number, o: LetterOptions):
   pdf.setProducer(latin1(o.site));
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const back = await backdrop(pdf, v.background);
 
-  let page: PDFPage = pdf.addPage([W, H]);
+  // (the picture first, so everything is on top of it: all of it, in the middle of the page)
+  const addPage = () => {
+    const p = pdf.addPage([W, H]);
+    if (back) {
+      const s = Math.min(W / back.width, H / back.height);
+      p.drawImage(back, { x: (W - back.width * s) / 2, y: (H - back.height * s) / 2, width: back.width * s, height: back.height * s });
+    }
+    return p;
+  };
+  let page: PDFPage = addPage();
   let y = H - M;
   const newPage = () => {
-    page = pdf.addPage([W, H]);
+    page = addPage();
     y = H - M;
   };
   const room = (h: number) => {
@@ -110,6 +135,21 @@ export async function costPdf(v: SplitView, personId: number, o: LetterOptions):
     while (out.length > 1 && font.widthOfTextAtSize(`${out}…`, size) > max) out = out.slice(0, -1);
     return out === whole && font.widthOfTextAtSize(whole, size) <= max ? whole : `${out.trimEnd()}…`;
   };
+  /** text in lines that fit `max` (its own line breaks kept; a word too long for a line is cut) */
+  const wrap = (s: string, max: number, size: number) =>
+    s.split("\n").flatMap((para) => {
+      const out: string[] = [];
+      let line = "";
+      for (const word of para.split(/\s+/).filter(Boolean)) {
+        const next = line ? `${line} ${word}` : word;
+        if (widthOf(next, size) <= max) line = next;
+        else {
+          if (line) out.push(line);
+          line = widthOf(word, size) <= max ? word : fit(word, max, size);
+        }
+      }
+      return [...out, line];
+    });
   const rule = (color: RGB = C.line, thickness = 0.75) => page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness, color });
   const link = (url: string, x: number, yBottom: number, w: number, h: number) => {
     const annot = pdf.context.register(
@@ -138,6 +178,18 @@ export async function costPdf(v: SplitView, personId: number, o: LetterOptions):
   y -= 14;
   write(t("Sent {date} by {name}", { date: dayText(today, locale, { year: true, weekday: false }), name: o.by }), M, 9, regular, C.muted);
   y -= 22;
+
+  // the message to everyone, with an amber edge
+  if (v.message) {
+    const lines = wrap(v.message, W - 2 * M - 16, 11);
+    const top = y;
+    for (const l of lines) {
+      y -= 15;
+      if (l) write(l, M + 14, 11);
+    }
+    page.drawRectangle({ x: M, y: y - 5, width: 2.5, height: top - y + 1, color: STRIPES[1] });
+    y -= 26;
+  }
 
   // their part
   const tone = part.payTotal > 0 ? { bg: C.owingSoft, fg: C.owing } : part.getTotal > 0 ? { bg: C.owedSoft, fg: C.owed } : { bg: C.paper, fg: C.text };
