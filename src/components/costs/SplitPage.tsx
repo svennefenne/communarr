@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { ArrowLeft, Check, Ellipsis, Eye, FileText, Pencil, Plus, Send, Trash2, Undo2, UserPlus } from "lucide-react";
+import { ArrowLeft, Calculator, Check, Ellipsis, Eye, EyeOff, FileText, Megaphone, Pencil, Plus, Send, Trash2, Undo2, UserPlus } from "lucide-react";
 import { useLive, useT, useToast } from "@/components/app/AppProvider";
 import { Dropdown, useConfirm } from "@/components/ui/ui";
 import { relative } from "@/components/ui/Time";
 import { balances, ctxOf, periodDays, settle, sharesOf, splitTotal, swishNumber, type SplitExpense, type SplitPerson, type SplitView, type Transfer } from "@/lib/costMath";
 import type { UserSummary } from "@/lib/types";
-import { deleteSplitAction, markPaidAction, undoPaymentAction } from "@/app/actions/costs";
+import { deleteSplitAction, markPaidAction, setCalcPublicAction, undoPaymentAction } from "@/app/actions/costs";
 import { ExpenseForm } from "./ExpenseForm";
 import { AddPeople, PersonForm, SplitSettings } from "./forms";
 import { SendDialog } from "./SendDialog";
@@ -32,6 +32,7 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
     { kind: "expense"; e: SplitExpense | null } | { kind: "person"; p: SplitPerson } | { kind: "settings" } | { kind: "add" } | { kind: "send"; mode: "publish" | "send" } | null
   >(null);
   const preview = `${base}/${v.id}/preview`;
+  const calc = `/api/costs/${v.id}/pdf?key=${v.pdfKey}`;
   useLive("split", (d) => {
     if ((d as { id: number }).id === v.id) router.refresh();
   });
@@ -58,6 +59,12 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
       toast(t("Marked as paid."));
     });
   const canMark = (tr: Transfer) => v.manage || tr.from === v.me || tr.to === v.me;
+  const showCalc = (on: boolean) =>
+    start(async () => {
+      const r = await setCalcPublicAction(v.id, on);
+      if (!r.ok) return toast(r.error, { kind: "err" });
+      toast(on ? t("The calculation is on the page now, for everyone who sees it.") : t("Only you who run it see the calculation now."));
+    });
   const remove = () =>
     confirm(t("Delete {title}, with all its expenses and payments? It can't be undone.", { title: v.title }), t("Delete"), async () => {
       const r = await deleteSplitAction(v.id);
@@ -100,6 +107,24 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
               <Link href={preview} className="menu-item" data-close>
                 <Eye size={16} /> {v.draft ? t("Look it over") : t("Preview what each gets")}
               </Link>
+              {v.expenses.length ? (
+                <a href={calc} className="menu-item" target="_blank" rel="noopener">
+                  <Calculator size={16} /> {t("Show the calculation")}
+                </a>
+              ) : (
+                <button type="button" className="menu-item" disabled>
+                  <Calculator size={16} /> {t("Show the calculation")}
+                </button>
+              )}
+              {v.calcPublic ? (
+                <button type="button" className="menu-item" data-close onClick={() => showCalc(false)}>
+                  <EyeOff size={16} /> {t("Take the calculation off the page")}
+                </button>
+              ) : (
+                <button type="button" className="menu-item" data-close onClick={() => showCalc(true)}>
+                  <Megaphone size={16} /> {t("Publish the calculation on the page")}
+                </button>
+              )}
               {v.draft ? (
                 <button type="button" className="menu-item" data-close onClick={() => setOpen({ kind: "send", mode: "publish" })}>
                   <Send size={16} /> {t("Publish")}
@@ -145,6 +170,11 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
           <span className="muted">{t("In all")}</span> <b className="mono">{money(total)} kr</b>
           <span className="muted"> · {t.n(v.people.length, "{n} person", "{n} people")}</span>
         </p>
+        {v.calcPublic && v.expenses.length ? (
+          <a className="cost-pdf small" href={calc} target="_blank" rel="noopener">
+            <Calculator size={14} aria-hidden /> {t("The whole calculation, as a PDF")}
+          </a>
+        ) : null}
         {v.sentAt ? (
           <p className="tiny muted cost-sent" suppressHydrationWarning>
             {t("Sent out {when} by {name}.", { when: relative(v.sentAt), name: v.sentBy ?? "?" })}

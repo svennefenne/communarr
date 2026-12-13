@@ -16,6 +16,7 @@ import {
   undoPayment,
   updatePerson,
   updateSplit,
+  setCalcPublic,
   setSplitMessage,
   type ExpenseInput,
 } from "@/lib/costs";
@@ -50,6 +51,14 @@ export async function updateSplitAction(splitId: number, input: { title: string;
 export async function setSplitMessageAction(splitId: number, message: string) {
   return act((u) => {
     setSplitMessage(u, splitId, message);
+    again(splitGroupOf(splitId)?.id);
+    return true;
+  });
+}
+
+export async function setCalcPublicAction(splitId: number, on: boolean) {
+  return act((u) => {
+    setCalcPublic(u, splitId, on);
     again(splitGroupOf(splitId)?.id);
     return true;
   });
