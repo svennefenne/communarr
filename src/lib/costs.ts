@@ -41,6 +41,7 @@ interface SplitRow {
   updated_at: number;
   message: string;
   background: string | null;
+  background_opacity: number;
 }
 
 interface PersonRow {
@@ -222,6 +223,7 @@ export function splitView(u: User, splitId: number): SplitView | null {
     title: s.title,
     message: s.message,
     background: s.background,
+    backgroundOpacity: s.background_opacity,
     firstDay: s.first_day,
     lastDay: s.last_day,
     createdBy: s.created_by,
@@ -351,7 +353,7 @@ export function createSplit(u: User, groupId: number, o: { title: string; firstD
 }
 
 /** its name, and its days (the days people were there are kept: those outside the new ones don't count) */
-export function updateSplit(u: User, splitId: number, o: { title: string; firstDay: string | null; lastDay: string | null; message: string; background: string | null }) {
+export function updateSplit(u: User, splitId: number, o: { title: string; firstDay: string | null; lastDay: string | null; message: string; background: string | null; backgroundOpacity: number }) {
   const { s } = managed(u, splitId);
   const name = cleanLine(o.title, 80);
   if (!name) throw new CostError("Give it a name.");
@@ -359,7 +361,8 @@ export function updateSplit(u: User, splitId: number, o: { title: string; firstD
   const background = o.background || null;
   // (a picture uploaded here, or the one it has)
   if (background && background !== s.background && !/^\/media\/img\/\d{4}\/\d{2}\/[\w-]+\.webp$/.test(background)) throw new CostError("That picture can't be used.");
-  db().prepare("update splits set title = ?, first_day = ?, last_day = ?, message = ?, background = ? where id = ?").run(name, period.first, period.last, cleanMessage(o.message), background, s.id);
+  const opacity = Math.min(100, Math.max(5, Math.round(Number(o.backgroundOpacity) || 100)));
+  db().prepare("update splits set title = ?, first_day = ?, last_day = ?, message = ?, background = ?, background_opacity = ? where id = ?").run(name, period.first, period.last, cleanMessage(o.message), background, opacity, s.id);
   // (what's for all its days is dated by its first, so it stays first in the list)
   if (period.first) db().prepare("update split_expenses set day = ? where split_id = ? and days is null").run(period.first, s.id);
   changed(s);

@@ -39,7 +39,7 @@ export async function createSplitAction(groupId: number, input: { title: string;
   });
 }
 
-export async function updateSplitAction(splitId: number, input: { title: string; firstDay: string | null; lastDay: string | null; message: string; background: string | null }) {
+export async function updateSplitAction(splitId: number, input: { title: string; firstDay: string | null; lastDay: string | null; message: string; background: string | null; backgroundOpacity: number }) {
   return act((u) => {
     updateSplit(u, splitId, input);
     again(splitGroupOf(splitId)?.id);

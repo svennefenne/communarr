@@ -950,6 +950,7 @@ const sv: Record<string, string> = {
   "At the top of the mail and the PDF, and on the page.": "Står överst i mejlet och i PDF:en, och på sidan.",
   "Name, days and message": "Namn, dagar och meddelande",
   "That picture can't be used.": "Den bilden går inte att använda.",
+  "How much of it shows: {n}%": "Hur mycket som syns: {n} %",
 };
 
 export default sv;

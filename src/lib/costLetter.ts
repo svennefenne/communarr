@@ -107,12 +107,12 @@ export async function costPdf(v: SplitView, personId: number, o: LetterOptions):
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const back = await backdrop(pdf, v.background);
 
-  // (the picture first, so everything is on top of it: all of it, in the middle of the page)
+  // (the picture first, so everything is on top of it: all of it, in the middle of the page, as much of it as they chose)
   const addPage = () => {
     const p = pdf.addPage([W, H]);
     if (back) {
       const s = Math.min(W / back.width, H / back.height);
-      p.drawImage(back, { x: (W - back.width * s) / 2, y: (H - back.height * s) / 2, width: back.width * s, height: back.height * s });
+      p.drawImage(back, { x: (W - back.width * s) / 2, y: (H - back.height * s) / 2, width: back.width * s, height: back.height * s, opacity: v.backgroundOpacity / 100 });
     }
     return p;
   };

@@ -155,10 +155,11 @@ export function SplitSettings({ v, onClose }: { v: SplitView; onClose: () => voi
   const [last, setLast] = useState(v.lastDay ?? "");
   const [message, setMessage] = useState(v.message);
   const [background, setBackground] = useState(v.background);
+  const [opacity, setOpacity] = useState(v.backgroundOpacity);
   const [uploading, setUploading] = useState(false);
   const save = () =>
     start(async () => {
-      const r = await updateSplitAction(v.id, { title, firstDay: first && last ? first : null, lastDay: first && last ? last : null, message, background });
+      const r = await updateSplitAction(v.id, { title, firstDay: first && last ? first : null, lastDay: first && last ? last : null, message, background, backgroundOpacity: opacity });
       if (!r.ok) return toast(r.error, { kind: "err" });
       onClose();
     });
@@ -194,7 +195,9 @@ export function SplitSettings({ v, onClose }: { v: SplitView; onClose: () => voi
         <div className="field">
           <span className="label">{t("A picture behind the PDF")}</span>
           {background ? (
-            <img className="cost-backdrop" src={background} alt="" />
+            <span className="cost-backdrop">
+              <img src={background} alt="" style={{ opacity: opacity / 100 }} />
+            </span>
           ) : null}
           <div className="row">
             <label className={`btn btn-sm ${uploading ? "loading" : ""}`}>
@@ -227,6 +230,12 @@ export function SplitSettings({ v, onClose }: { v: SplitView; onClose: () => voi
           </div>
           <span className="hint">{t("It goes behind every page, all of it, with the text on top: a light picture works best.")}</span>
         </div>
+        {background ? (
+          <label className="field">
+            <span className="label">{t("How much of it shows: {n}%", { n: opacity })}</span>
+            <input type="range" min={5} max={100} step={5} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
+          </label>
+        ) : null}
       </div>
     </Modal>
   );

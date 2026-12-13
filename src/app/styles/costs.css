@@ -113,14 +113,21 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
-/* the picture behind the PDF, as a small page */
+/* the picture behind the PDF, as a small page (white, as the paper is, under the faded picture) */
 .cost-backdrop {
+  display: block;
   width: 96px;
   aspect-ratio: 210 / 297;
-  object-fit: contain;
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 4px;
+  overflow: hidden;
+}
+.cost-backdrop img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 /* your part: the first thing, its edge in what it means for you */

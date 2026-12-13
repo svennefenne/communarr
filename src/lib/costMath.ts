@@ -69,6 +69,8 @@ export interface SplitView {
   message: string;
   /** a picture behind the PDF's pages (an upload's /media/… path) */
   background: string | null;
+  /** how much of the picture shows, in % (5–100) */
+  backgroundOpacity: number;
   /** its days (YYYY-MM-DD), or null when none are given */
   firstDay: string | null;
   lastDay: string | null;
