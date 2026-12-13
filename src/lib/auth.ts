@@ -8,6 +8,7 @@ import { db, now } from "./db";
 import { toUser, type User, type UserRow } from "./users";
 import { decodeLook, encodeLook, LOOK_DAYS, lookCookie } from "./look";
 import { PALETTE_BY_SLUG } from "./palettes";
+import { getMeta, setMeta } from "./settings";
 import type { ThemePrefs } from "./types";
 
 export const SESSION_COOKIE = "hd_session";
@@ -127,6 +128,45 @@ export function userForToken(token: string): User | null {
     db().prepare("update users set last_seen = ? where id = ?").run(t, user.id);
   }
   return user;
+}
+
+/**
+ * Links that work without the log-in cookie, for a while: the apps open some (a PDF) in the system's
+ * browser, which isn't logged in there. A key is for one person and one path (whatever its ?person=…),
+ * and only while they could log in.
+ */
+const LINK_HOURS = 12;
+
+function linkSecret(): string {
+  let s = getMeta("link.secret");
+  if (!s) {
+    s = randomToken(32);
+    setMeta("link.secret", s);
+  }
+  return s;
+}
+
+const linkSig = (userId: number, exp: string, path: string) => crypto.createHmac("sha256", linkSecret()).update(`${userId}.${exp}.${path}`).digest("base64url").slice(0, 32);
+
+/** The ?key= for a link to `path` (/api/costs/3/pdf) that `userId` can open anywhere. */
+export function linkKey(userId: number, path: string): string {
+  const exp = Math.floor((now() + LINK_HOURS * 3_600_000) / 1000).toString(36);
+  return `${userId.toString(36)}.${exp}.${linkSig(userId, exp, path)}`;
+}
+
+/** Who a link's key is for: null when it's made up, for another path, or has run out. */
+export function userForLinkKey(key: string | null, path: string): User | null {
+  const [id36, exp, sig] = (key ?? "").split(".");
+  if (!id36 || !exp || !sig) return null;
+  const id = parseInt(id36, 36);
+  const want = Buffer.from(linkSig(id, exp, path));
+  const got = Buffer.from(sig);
+  if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return null;
+  if (parseInt(exp, 36) * 1000 < now()) return null;
+  const row = db().prepare("select * from users where id = ?").get(id) as UserRow | undefined;
+  if (!row) return null;
+  const user = toUser(row);
+  return user.banned || (user.suspendedUntil && user.suspendedUntil > now()) ? null : user;
 }
 
 export async function requireUser(): Promise<User> {

@@ -86,6 +86,8 @@ export interface SplitView {
   manage: boolean;
   /** add expenses */
   add: boolean;
+  /** the ?key= for its PDF links: they open without the log-in cookie for a while (the apps hand them to the system's browser) */
+  pdfKey: string;
 }
 
 /** A split as the list shows it */

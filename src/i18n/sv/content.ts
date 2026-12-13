@@ -940,6 +940,7 @@ const sv: Record<string, string> = {
   "Mail them a welcome, with a link to choose their password": "Skicka ett välkomstmejl med en länk där de väljer lösenord",
   "They choose their password with the link in the mail (it works for a week). One is made up for them as well, shown to you once, in case the mail doesn't come.":
     "De väljer lösenord med länken i mejlet (den fungerar i en vecka). Ett lösenord hittas också på åt dem och visas för dig en gång, ifall mejlet inte kommer fram.",
+  "The link has run out: open the page again and use the link there.": "Länken har gått ut: öppna sidan igen och använd länken där.",
 };
 
 export default sv;
