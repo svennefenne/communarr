@@ -2,11 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { Check, Trash2, UserPlus } from "lucide-react";
+import { Check, ImagePlus, Trash2, UserPlus } from "lucide-react";
 import { useT, useToast } from "@/components/app/AppProvider";
 import { Avatar } from "@/components/ui/Avatar";
 import { DateField } from "@/components/ui/DateTime";
-import { Modal, useConfirm } from "@/components/ui/ui";
+import { Modal, uploadFile, useConfirm } from "@/components/ui/ui";
 import { formatPhone, periodDays, type SplitPerson, type SplitView } from "@/lib/costMath";
 import type { UserSummary } from "@/lib/types";
 import { addPeopleAction, createSplitAction, removePersonAction, updatePersonAction, updateSplitAction } from "@/app/actions/costs";
@@ -145,7 +145,7 @@ export function NewSplit({ groupId, base, members, me, suggestion, onClose }: { 
   );
 }
 
-/** A split's name and days (whoever runs it). */
+/** A split's name and days, its message to everyone and the picture behind its PDF (whoever runs it). */
 export function SplitSettings({ v, onClose }: { v: SplitView; onClose: () => void }) {
   const t = useT();
   const toast = useToast();
@@ -153,9 +153,13 @@ export function SplitSettings({ v, onClose }: { v: SplitView; onClose: () => voi
   const [title, setTitle] = useState(v.title);
   const [first, setFirst] = useState(v.firstDay ?? "");
   const [last, setLast] = useState(v.lastDay ?? "");
+  const [message, setMessage] = useState(v.message);
+  const [background, setBackground] = useState(v.background);
+  const [opacity, setOpacity] = useState(v.backgroundOpacity);
+  const [uploading, setUploading] = useState(false);
   const save = () =>
     start(async () => {
-      const r = await updateSplitAction(v.id, { title, firstDay: first && last ? first : null, lastDay: first && last ? last : null });
+      const r = await updateSplitAction(v.id, { title, firstDay: first && last ? first : null, lastDay: first && last ? last : null, message, background, backgroundOpacity: opacity });
       if (!r.ok) return toast(r.error, { kind: "err" });
       onClose();
     });
@@ -168,7 +172,7 @@ export function SplitSettings({ v, onClose }: { v: SplitView; onClose: () => voi
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             {t("Cancel")}
           </button>
-          <button type="button" className={`btn btn-primary ${pending ? "loading" : ""}`} disabled={!title.trim() || pending} onClick={save}>
+          <button type="button" className={`btn btn-primary ${pending ? "loading" : ""}`} disabled={!title.trim() || pending || uploading} onClick={save}>
             {t("Save")}
           </button>
         </>
@@ -187,8 +191,67 @@ export function SplitSettings({ v, onClose }: { v: SplitView; onClose: () => voi
             setLast(b);
           }}
         />
+        <MessageField id="sp-message" value={message} onChange={setMessage} />
+        <div className="field">
+          <span className="label">{t("A picture behind the PDF")}</span>
+          {background ? (
+            <span className="cost-backdrop">
+              <img src={background} alt="" style={{ opacity: opacity / 100 }} />
+            </span>
+          ) : null}
+          <div className="row">
+            <label className={`btn btn-sm ${uploading ? "loading" : ""}`}>
+              <ImagePlus size={15} /> {background ? t("Choose another picture") : t("Choose a picture")}
+              <input
+                type="file"
+                accept="image/*"
+                hidden
+                disabled={uploading}
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  setUploading(true);
+                  try {
+                    setBackground((await uploadFile(f, "image")).url);
+                  } catch (err) {
+                    toast(err instanceof Error ? err.message : t("The upload didn't work."), { kind: "err" });
+                  } finally {
+                    setUploading(false);
+                  }
+                }}
+              />
+            </label>
+            {background ? (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBackground(null)}>
+                <Trash2 size={15} /> {t("Remove the picture")}
+              </button>
+            ) : null}
+          </div>
+          <span className="hint">{t("It goes behind every page, all of it, with the text on top: a light picture works best.")}</span>
+        </div>
+        {background ? (
+          <label className="field">
+            <span className="label">{t("How much of it shows: {n}%", { n: opacity })}</span>
+            <input type="range" min={5} max={100} step={5} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
+          </label>
+        ) : null}
       </div>
     </Modal>
+  );
+}
+
+/** The message to everyone in a split: on its page, at the top of the mail and of the PDF. */
+export function MessageField({ id, value, onChange }: { id: string; value: string; onChange: (s: string) => void }) {
+  const t = useT();
+  return (
+    <div className="field">
+      <label htmlFor={id}>
+        {t("A message to everyone")} <span className="muted">({t("optional")})</span>
+      </label>
+      <textarea id={id} className="textarea" rows={4} maxLength={1000} value={value} onChange={(e) => onChange(e.target.value)} placeholder={t("Thanks for a great week! Pay by the end of the month, please.")} />
+      <span className="hint">{t("At the top of the mail and the PDF, and on the page.")}</span>
+    </div>
   );
 }
 

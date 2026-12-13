@@ -768,6 +768,11 @@ const MIGRATIONS: string[] = [
   /* 31: groups whose chat was deleted from the chat itself kept pointing at it (chat.ts deleteRoom) */ `
   update groups set room_id = null where room_id is not null and room_id not in (select id from rooms);
   `,
+  /* 32: a split's message to everyone in it (in the mail and the PDF), and a picture behind the PDF's pages (an upload's /media/… path; how much of it shows, in %) */ `
+  alter table splits add column message text not null default '';
+  alter table splits add column background text;
+  alter table splits add column background_opacity integer not null default 100;
+  `,
 ];
 
 function open(): Database.Database {

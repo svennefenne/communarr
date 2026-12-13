@@ -212,6 +212,8 @@ export function costMail(
     name: string;
     by: string;
     title: string;
+    /** the split's message to everyone ('' for none) */
+    message: string;
     pay: { name: string; amount: string; phone: string; swish: string }[];
     get: { name: string; amount: string }[];
     total: string;
@@ -229,6 +231,7 @@ export function costMail(
   const lines = [
     esc(t("Hi {name}!", { name: o.name })),
     withBold(t("{name} has sent out the summary of {title}. It's all in the PDF.", { name: "\u0000", title: o.title }), o.by),
+    ...(o.message ? [`<span style="display:block;border-left:3px solid #e2a634;padding:2px 0 2px 14px">${esc(o.message).replace(/\n/g, "<br>")}</span>`] : []),
     ...(state === "pay"
       ? o.pay.map(
           (p) =>
