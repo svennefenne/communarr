@@ -1058,14 +1058,8 @@ const sv: Record<string, string> = {
   "What did {name} pay you?": "Vad har {name} betalat till dig?",
   "What did {name} pay?": "Vad har {name} betalat?",
   "Mark as paid": "Markera som betalt",
-  "It has changed since it was mailed out": "Uträkningen har ändrats sedan den mejlades ut",
-  "Pick what you actually paid: what the mail said, or what it says now.": "Välj det du faktiskt betalade: det som stod i mejlet, eller det som står nu.",
-  "Pick what was actually paid: what the mail said, or what it says now.": "Välj det som faktiskt betalades: det som stod i mejlet, eller det som står nu.",
-  "As in the mail of {day}": "Som i mejlet {day}",
-  "As it says now": "Som det står nu",
-  "As it says": "Som det står",
-  "Another amount": "Ett annat belopp",
-  "Part of it, or to someone else.": "En del av det, eller till någon annan.",
+  "Another amount": "Annat belopp",
+  "to {name}": "till {name}",
 };
 
 export default sv;
