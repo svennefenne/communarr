@@ -151,7 +151,8 @@ export interface PostInput {
   notifyAll?: boolean;
 }
 
-export function createPost(u: User, o: PostInput): number {
+/** quiet: no "posted in the group" to its members (the caller tells them itself: a mailing) */
+export function createPost(u: User, o: PostInput, how: { quiet?: boolean } = {}): number {
   const kind = o.kind === "news" ? "news" : "post";
   if (kind === "news" && !u.isMod) throw new PostError("Only admins and moderators can post news.");
   const c = cleanHtml(o.html);
@@ -183,7 +184,7 @@ export function createPost(u: User, o: PostInput): number {
   if (kind === "news" && o.notifyAll !== false) {
     const all = (db().prepare("select id from users where banned = 0").all() as { id: number }[]).map((r) => r.id);
     notify(all.filter((x) => !mentioned.includes(x)), { kind: "news", actorId: u.id, title: "📣 {title}", body: "{text}", vars: { title, text: c.text.slice(0, 160) }, url });
-  } else if (groupId) {
+  } else if (groupId && !how.quiet) {
     const g = groupRow(groupId)!;
     notify(memberIdsOf(groupId).filter((x) => !mentioned.includes(x)), { kind: "group", actorId: u.id, title: "{name} posted in {group}", body: "{text}", vars: { name: u.name, group: g.name, text: preview }, url });
   }

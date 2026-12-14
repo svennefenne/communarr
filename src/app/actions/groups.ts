@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { act } from "@/lib/act";
 import { UserError } from "@/lib/errors";
 import { getSettings } from "@/lib/settings";
+import { letterReach, sendLetter } from "@/lib/groupMail";
 import { addToGroup, answerRequest, cancelRequest, createGroup, deleteGroup, groupRow, inviteToGroup, joinGroup, leaveGroup, removeFromGroup, setGroupRole, updateGroup, type GroupRole, type Privacy } from "@/lib/groups";
 
 interface GroupInput {
@@ -104,5 +105,21 @@ export async function setGroupRoleAction(id: number, userId: number, role: Group
     setGroupRole(u, id, userId, role);
     revalidatePath(`/groups/${groupRow(id)?.slug}`, "layout");
     return true;
+  });
+}
+
+/** Who in the group a mailing would reach by mail (for its dialog). */
+export async function letterReachAction(groupId: number) {
+  return act((u) => letterReach(u, groupId));
+}
+
+/** A mailing to everyone in the group: a post in it, their bells, and the whole text by mail. */
+export async function sendLetterAction(groupId: number, input: { title: string; text: string }) {
+  return act(async (u) => {
+    const r = await sendLetter(u, groupId, input);
+    const g = groupRow(groupId);
+    if (g) revalidatePath(`/groups/${g.slug}`);
+    revalidatePath("/");
+    return r;
   });
 }

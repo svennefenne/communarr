@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Check, DoorOpen, Hourglass, MessageCircle, PanelsTopLeft, Settings, UserPlus } from "lucide-react";
+import { Check, DoorOpen, Hourglass, Megaphone, MessageCircle, PanelsTopLeft, Settings, UserPlus } from "lucide-react";
 import type { GroupInfo } from "@/lib/groups";
 import { useMe, useT, useToast } from "@/components/app/AppProvider";
 import { Avatar } from "@/components/ui/Avatar";
@@ -11,6 +11,7 @@ import { PeoplePicker } from "@/components/ui/PeoplePicker";
 import { useConfirm } from "@/components/ui/ui";
 import { PRIVACY } from "./privacy";
 import { AddPeople } from "./AddPeople";
+import { GroupLetter } from "./GroupLetter";
 import { pollsAndLists } from "@/components/shell/nav";
 import { cancelRequestAction, inviteToGroupAction, joinGroupAction, leaveGroupAction } from "@/app/actions/groups";
 
@@ -24,6 +25,7 @@ export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features
   // (only the site's admins put people straight in; the group's admins, and anyone in an open group, invite them)
   const canAdd = !!useMe()?.isAdmin;
   const [adding, setAdding] = useState(false);
+  const [writing, setWriting] = useState(false);
   const addButton = (
     <button type="button" className="btn btn-sm" onClick={() => setAdding(true)}>
       <UserPlus size={15} /> {t("Add people")}
@@ -106,6 +108,11 @@ export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features
                   </button>
                 ) : null}
                 {g.canManage ? (
+                  <button type="button" className="btn btn-sm" onClick={() => setWriting(true)}>
+                    <Megaphone size={15} /> {t("Send a mailing")}
+                  </button>
+                ) : null}
+                {g.canManage ? (
                   <Link href={`${base}/settings`} className="icon-btn framed sm" aria-label={t("Group settings")}>
                     <Settings size={16} />
                   </Link>
@@ -142,6 +149,7 @@ export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features
           ))}
         </nav>
       ) : null}
+      {writing ? <GroupLetter groupId={g.id} groupName={g.name} onClose={() => setWriting(false)} /> : null}
       {adding ? <AddPeople groupId={g.id} groupName={g.name} exclude={g.members.map((m) => m.id)} onClose={() => setAdding(false)} /> : null}
       {inviting ? (
         <PeoplePicker
