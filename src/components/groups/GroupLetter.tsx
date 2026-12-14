@@ -11,7 +11,7 @@ import { letterReachAction, sendLetterAction } from "@/app/actions/groups";
 const LETTER_MAX = 5000;
 
 /**
- * A mailing to everyone in a group (its admins send it): a subject and the text. It goes out by mail
+ * A mailing to everyone in a group (the site's admins and moderators send it): a subject and the text. It goes out by mail
  * to everyone who can get it, and is a post in the group with an entry in their bells. Under the text,
  * who won't get the mail and why.
  */

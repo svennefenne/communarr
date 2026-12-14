@@ -23,7 +23,10 @@ export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features
   const [pending, start] = useTransition();
   const [inviting, setInviting] = useState(false);
   // (only the site's admins put people straight in; the group's admins, and anyone in an open group, invite them)
-  const canAdd = !!useMe()?.isAdmin;
+  const me = useMe();
+  const canAdd = !!me?.isAdmin;
+  // (mailings to everyone in it: the site's admins and moderators only)
+  const canMail = !!me?.isMod;
   const [adding, setAdding] = useState(false);
   const [writing, setWriting] = useState(false);
   const addButton = (
@@ -108,11 +111,6 @@ export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features
                   </button>
                 ) : null}
                 {g.canManage ? (
-                  <button type="button" className="btn btn-sm" onClick={() => setWriting(true)}>
-                    <Megaphone size={15} /> {t("Send a mailing")}
-                  </button>
-                ) : null}
-                {g.canManage ? (
                   <Link href={`${base}/settings`} className="icon-btn framed sm" aria-label={t("Group settings")}>
                     <Settings size={16} />
                   </Link>
@@ -137,6 +135,11 @@ export function GroupHeader({ g, features, games = 0 }: { g: GroupInfo; features
             ) : null}
             {/* (a site admin who isn't in it can still put people in) */}
             {!g.myRole && canAdd ? addButton : null}
+            {canMail ? (
+              <button type="button" className="btn btn-sm" onClick={() => setWriting(true)}>
+                <Megaphone size={15} /> {t("Send a mailing")}
+              </button>
+            ) : null}
           </div>
         </div>
       </header>

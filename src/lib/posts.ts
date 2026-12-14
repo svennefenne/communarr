@@ -151,8 +151,11 @@ export interface PostInput {
   notifyAll?: boolean;
 }
 
-/** quiet: no "posted in the group" to its members (the caller tells them itself: a mailing) */
-export function createPost(u: User, o: PostInput, how: { quiet?: boolean } = {}): number {
+/**
+ * quiet: no "posted in the group" to its members (the caller tells them itself: a mailing). staff: in a
+ * group they may not be in (a mailing from the site's moderators: groupMail.ts checks who they are).
+ */
+export function createPost(u: User, o: PostInput, how: { quiet?: boolean; staff?: boolean } = {}): number {
   const kind = o.kind === "news" ? "news" : "post";
   if (kind === "news" && !u.isMod) throw new PostError("Only admins and moderators can post news.");
   const c = cleanHtml(o.html);
@@ -162,7 +165,7 @@ export function createPost(u: User, o: PostInput, how: { quiet?: boolean } = {})
   let groupId: number | null = null;
   if (o.groupId) {
     const g = groupRow(o.groupId);
-    if (!g || !canPostInGroup(u, g)) throw new PostError("You can only post in groups you're in.");
+    if (!g || !(canPostInGroup(u, g) || (how.staff && u.isMod))) throw new PostError("You can only post in groups you're in.");
     groupId = g.id;
   }
   const visibility = o.visibility === "private" && !groupId && kind === "post" ? "private" : "members";

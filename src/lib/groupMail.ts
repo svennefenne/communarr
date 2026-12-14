@@ -2,7 +2,7 @@ import "server-only";
 import { mailOrigin, mailToken, throttled } from "./accountMail";
 import { db } from "./db";
 import { UserError } from "./errors";
-import { canManageGroup, groupRow, memberIdsOf, type GroupRow } from "./groups";
+import { groupRow, memberIdsOf, type GroupRow } from "./groups";
 import { mailReady, sendMail } from "./mail";
 import { groupLetterMail } from "./mailTemplates";
 import { notify } from "./notify";
@@ -14,7 +14,7 @@ import type { UserSummary } from "./types";
 import { summaries, toUser, type User, type UserRow } from "./users";
 
 /**
- * A mailing from a group's admins to everyone in it: news, or something they must know. It's a post in
+ * A mailing from the site's admins or moderators to everyone in a group: news, or something they must know. It's a post in
  * the group (where everyone in it reads it, mail or not), an entry in their bells, and its whole text by
  * mail to everyone who has an address and hasn't turned these mails off.
  */
@@ -30,10 +30,11 @@ export interface LetterReach {
   why: "address" | "off" | null;
 }
 
+// (the site's admins and moderators: not a group's own admins, who aren't either)
 function managed(u: User, groupId: number): GroupRow {
+  if (!u.isMod) throw new GroupMailError("Only the site's admins and moderators can send mailings.");
   const g = groupRow(Number(groupId));
   if (!g) throw new GroupMailError("That group is gone.");
-  if (!canManageGroup(u, g)) throw new GroupMailError("Only the group's admins can send it a mailing.");
   return g;
 }
 
@@ -96,7 +97,7 @@ export async function sendLetter(u: User, groupId: number, o: { title: string; t
   if (!text) throw new GroupMailError("Write something first.");
   if (throttled(`group-letter:${g.id}`, 4, 60 * 60_000)) throw new GroupMailError("It was sent a moment ago. Wait a while before sending another.");
 
-  const postId = createPost(u, { title, html: asHtml(text), groupId: g.id }, { quiet: true });
+  const postId = createPost(u, { title, html: asHtml(text), groupId: g.id }, { quiet: true, staff: true });
   const url = `/posts/${postId}`;
   const people = reachOf(g);
   notify(

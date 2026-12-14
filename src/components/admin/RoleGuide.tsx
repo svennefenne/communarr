@@ -37,6 +37,7 @@ export function RoleGuide({ t, mine }: { t: T; mine: Role }) {
         t("Change, close and delete others' polls, lists and events, and edit their forum posts"),
         t("Lock, move and merge forum threads; run the forum categories and emoji"),
         t("Write news posts"),
+        t("Send mailings: news by mail to everyone in a group"),
         t("Read every group, private and secret ones too"),
         t("Start what's kept to moderators under Features & permissions"),
       ],
@@ -52,7 +53,7 @@ export function RoleGuide({ t, mine }: { t: T; mine: Role }) {
         t("Change and delete what they made themselves"),
         t("Report things and send feedback"),
       ],
-      cannot: [t("See secret groups, or read private ones, they aren't in"), t("Change or delete others' things, outside groups and rooms they run")],
+      cannot: [t("See secret groups, or read private ones, they aren't in"), t("Change or delete others' things, outside groups and rooms they run"), t("Send mailings to a group, even one they run")],
     },
   ];
   return (
