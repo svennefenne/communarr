@@ -56,6 +56,7 @@ export const NOTIFY_KINDS = {
   news: "News from the admins",
   poll: "Polls you voted in close",
   group: "Activity in your groups",
+  groupMail: "Mailings to your groups",
   reaction: "Reactions to your posts",
   listFill: "Someone fills in your list",
   listNew: "New lists",

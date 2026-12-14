@@ -78,7 +78,8 @@ ${footer}
   const text = [
     o.heading,
     "",
-    ...o.lines.map(strip),
+    // (a blank line between the paragraphs, as in the HTML)
+    ...o.lines.flatMap((l, i) => (i ? ["", strip(l)] : [strip(l)])),
     ...(o.quote ? ["", ...o.quote.split("\n").map((l) => `> ${l}`)] : []),
     ...(o.button ? ["", `${o.button.label}: ${o.button.href}`] : []),
     "",
@@ -256,5 +257,42 @@ export function costMail(
       ? { text: t("You get this because {name} sent out {title} on {site}.", { name: o.by, title: o.title, site: o.site }), links: [{ label: t("Choose which mails you get"), href: o.settings }] }
       : { text: t("You get this because {name} put you in {title} on {site}.", { name: o.by, title: o.title, site: o.site }), links: [] },
     attachments: [{ filename: o.pdf.filename, content: o.pdf.content, contentType: "application/pdf" }],
+  });
+}
+
+/** Plain text as mail paragraphs: blank lines part them, single ones break the line, addresses link. */
+function paragraphs(text: string): string[] {
+  const link = (s: string) => esc(s).replace(/https?:\/\/[^\s<>"]+[^\s<>".,:;!?)]/g, (u) => `<a href="${u}" style="color:#4d9ab4">${u}</a>`);
+  return text
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => p.split("\n").map(link).join("<br>"));
+}
+
+/**
+ * A mailing from a group's admins to everyone in it (groupMail.ts): its whole text, and a button to it
+ * in the group, where it's a post too.
+ */
+export function groupLetterMail(
+  t: T,
+  o: Base & { by: string; group: string; title: string; text: string; link: string; settings: string; unsubscribe: string; oneClick: string },
+): Mail {
+  return layout({
+    ...o,
+    t,
+    subject: `${o.group}: ${o.title}`,
+    heading: o.title,
+    lines: [withBold(t("From {name}, to everyone in {group}.", { name: "\u0000", group: o.group }), o.by), ...paragraphs(o.text)],
+    button: { label: t("Read it in {group}", { group: o.group }), href: o.link },
+    after: [],
+    footer: {
+      text: t("You get this because you're in {group} on {site}.", { group: o.group, site: o.site }),
+      links: [
+        { label: t("Choose which mails you get"), href: o.settings },
+        { label: t("Stop all notification mails"), href: o.unsubscribe },
+      ],
+    },
+    headers: { "List-Unsubscribe": `<${o.oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
   });
 }

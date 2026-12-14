@@ -229,7 +229,7 @@ export async function mailWelcome(by: User, userId: number) {
 // ───────────── notifications by mail ─────────────
 
 /** The key in someone's "stop these mails" link (made the first time it's needed). */
-function mailToken(userId: number): string {
+export function mailToken(userId: number): string {
   const r = db().prepare("select mail_token from users where id = ?").get(userId) as { mail_token: string | null } | undefined;
   if (r?.mail_token) return r.mail_token;
   const token = randomToken(18);
