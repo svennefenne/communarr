@@ -9,9 +9,10 @@ import { Dropdown, useConfirm } from "@/components/ui/ui";
 import { relative } from "@/components/ui/Time";
 import { balances, ctxOf, periodDays, settle, sharesOf, splitTotal, swishNumber, type SplitExpense, type SplitPerson, type SplitView, type Transfer } from "@/lib/costMath";
 import type { UserSummary } from "@/lib/types";
-import { deleteSplitAction, markPaidAction, setCalcPublicAction, undoPaymentAction } from "@/app/actions/costs";
+import { deleteSplitAction, setCalcPublicAction, undoPaymentAction } from "@/app/actions/costs";
 import { ExpenseForm } from "./ExpenseForm";
 import { AddPeople, PersonForm, SplitPicture, SplitSettings } from "./forms";
+import { PaidDialog } from "./PaidDialog";
 import { SendDialog } from "./SendDialog";
 import { dayLabel, dayRange, money, PersonMark, SpanLabel, SwishPay } from "./parts";
 
@@ -35,6 +36,7 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
     | { kind: "picture" }
     | { kind: "add" }
     | { kind: "send"; mode: "publish" | "send" }
+    | { kind: "paid"; tr: Transfer }
     | null
   >(null);
   const preview = `${base}/${v.id}/preview`;
@@ -58,12 +60,7 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
   // (the year beside a day only when the expenses span more than one)
   const years = new Set(v.expenses.map((e) => e.day.slice(0, 4)));
 
-  const paid = (tr: Transfer) =>
-    confirm(t("Has {from} paid {amount} kr to {to}?", { from: name(tr.from), to: name(tr.to), amount: money(tr.amount) }), t("Yes, it's paid"), async () => {
-      const r = await markPaidAction(v.id, tr);
-      if (!r.ok) return toast(r.error, { kind: "err" });
-      toast(t("Marked as paid."));
-    });
+  const paid = (tr: Transfer) => setOpen({ kind: "paid", tr });
   const canMark = (tr: Transfer) => v.manage || tr.from === v.me || tr.to === v.me;
   const showCalc = (on: boolean) =>
     start(async () => {
@@ -332,8 +329,8 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
                     </span>
                     <b className="mono">{money(tr.amount)} kr</b>
                     {canMark(tr) ? (
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => paid(tr)}>
-                        <Check size={14} /> {t("Paid")}
+                      <button type="button" className="btn btn-sm cost-mark" onClick={() => paid(tr)}>
+                        <Check size={14} /> {t("Mark paid")}
                       </button>
                     ) : (
                       <span />
@@ -389,6 +386,7 @@ export function SplitPage({ v, members, base, groupName }: { v: SplitView; membe
       {open?.kind === "settings" ? <SplitSettings v={v} onClose={() => setOpen(null)} /> : null}
       {open?.kind === "picture" ? <SplitPicture v={v} onClose={() => setOpen(null)} /> : null}
       {open?.kind === "add" ? <AddPeople v={v} members={members} onClose={() => setOpen(null)} /> : null}
+      {open?.kind === "paid" ? <PaidDialog v={v} tr={open.tr} onClose={() => setOpen(null)} /> : null}
       {open?.kind === "send" ? <SendDialog v={v} mode={open.mode} preview={preview} onClose={() => setOpen(null)} onEditPerson={(p) => setOpen({ kind: "person", p })} /> : null}
       {node}
     </div>
@@ -467,7 +465,7 @@ export function MyPart({ v, me, net, transfers, message, onPaid, onEditMe }: { v
               </div>
               <div className="cost-mine-act">
                 <SwishPay to={person(tr.to)} amount={tr.amount} message={message} />
-                <button type="button" className="btn btn-ghost" onClick={() => onPaid(tr)}>
+                <button type="button" className="btn" onClick={() => onPaid(tr)}>
                   <Check size={15} /> {t("I've paid")}
                 </button>
               </div>
@@ -486,8 +484,8 @@ export function MyPart({ v, me, net, transfers, message, onPaid, onEditMe }: { v
                 </span>
               </div>
               <div className="cost-mine-act">
-                <button type="button" className="btn btn-ghost" onClick={() => onPaid(tr)}>
-                  <Check size={15} /> {t("Received")}
+                <button type="button" className="btn" onClick={() => onPaid(tr)}>
+                  <Check size={15} /> {t("Mark received")}
                 </button>
               </div>
             </li>

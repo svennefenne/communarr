@@ -61,6 +61,15 @@ export interface SplitPayment {
   canUndo: boolean;
 }
 
+/** What a mail asked someone to pay, when it was sent out (it may have changed since) */
+export interface SentPay {
+  from: number;
+  to: number;
+  amount: number;
+  /** when it was sent (ms) */
+  at: number;
+}
+
 export interface SplitView {
   id: number;
   /** null: one of its own, not a group's */
@@ -94,6 +103,8 @@ export interface SplitView {
   people: SplitPerson[];
   expenses: SplitExpense[];
   payments: SplitPayment[];
+  /** what the mails asked to pay (whoever runs it sees all; others what's theirs to pay or get), the latest of each */
+  sent: SentPay[];
   /** the person who's you, if you're in it */
   me: number | null;
   /** change who's in it, the name, who pays nothing; send it out; delete it */

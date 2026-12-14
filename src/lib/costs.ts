@@ -14,7 +14,7 @@ import { getSettings } from "./settings";
 import { serverT, userT } from "./t";
 import type { UserSummary } from "./types";
 import { summaries, toUser, usersWho, type User, type UserRow } from "./users";
-import { AMOUNT_MAX, NAME_MAX, TEXT_MAX, balances, ctxOf, daysOf, formatPhone, kr, periodDays, settle, splitDays, splitTotal, swishLink, swishNumber, type SplitCard, type SplitMode, type SplitPerson, type SplitView } from "./costMath";
+import { AMOUNT_MAX, NAME_MAX, TEXT_MAX, balances, ctxOf, daysOf, formatPhone, kr, periodDays, settle, splitDays, splitTotal, swishLink, swishNumber, type SplitCard, type SentPay, type SplitMode, type SplitPerson, type SplitView } from "./costMath";
 
 /**
  * Shared costs (as in a trip's or a week's): a split has who's in it, what each of them paid for whom,
@@ -210,6 +210,16 @@ function readDays(json: string | null): string[] | null {
   }
 }
 
+/** what a mail asked someone to pay, as stored: [{to, amount}] */
+function readPay(json: string): { to: number; amount: number }[] {
+  try {
+    const a = JSON.parse(json) as unknown;
+    return Array.isArray(a) ? a.flatMap((x: { to?: unknown; amount?: unknown }) => (Number.isInteger(x?.to) && Number.isInteger(x?.amount) && (x.amount as number) > 0 ? [{ to: x.to as number, amount: x.amount as number }] : [])) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** a split's days as given: both, in order, at most two months; else none */
 function cleanPeriod(first: unknown, last: unknown): { first: string | null; last: string | null } {
   if (!isDay(first) || !isDay(last)) return { first: null, last: null };
@@ -244,6 +254,13 @@ export function splitView(u: User, splitId: number): SplitView | null {
   const mine = (personId: number) => people.find((p) => p.id === personId)?.user_id === u.id;
   const expenses = db().prepare("select * from split_expenses where split_id = ? order by day, created_at, id").all(s.id) as ExpenseRow[];
   const payments = db().prepare("select * from split_payments where split_id = ? order by day, id").all(s.id) as PaymentRow[];
+  // (what the mails asked: not what has been paid since, between the two, nor to someone gone)
+  const sent = new Map<string, SentPay>();
+  for (const l of db().prepare("select person_id, pay, sent_at from split_letters where split_id = ? order by sent_at").all(s.id) as { person_id: number; pay: string; sent_at: number }[])
+    for (const p of readPay(l.pay)) {
+      const since = payments.some((q) => q.from_id === l.person_id && q.to_id === p.to && q.created_at >= l.sent_at);
+      if (!since && people.some((x) => x.id === p.to) && (manage || mine(l.person_id) || mine(p.to))) sent.set(`${l.person_id}>${p.to}:${p.amount}`, { from: l.person_id, to: p.to, amount: p.amount, at: l.sent_at });
+    }
   const sentBy = s.sent_by ? summaries([s.sent_by]).get(s.sent_by)?.name ?? null : null;
   const reach = manage ? reachOf(s, g, people) : null;
   return {
@@ -294,6 +311,7 @@ export function splitView(u: User, splitId: number): SplitView | null {
       canEdit: manage || e.created_by === u.id || mine(e.paid_by),
     })),
     payments: payments.map((p) => ({ id: p.id, from: p.from_id, to: p.to_id, amount: p.amount, day: p.day, canUndo: manage || p.created_by === u.id || mine(p.from_id) || mine(p.to_id) })),
+    sent: [...sent.values()],
     me: meRow?.id ?? null,
     manage,
     add: manage || !!meRow,
@@ -732,10 +750,14 @@ async function deliver(u: User, s: SplitRow, g: GroupRow | null, only: number[] 
   const url = pageOf(g, s.id);
   const out: SendResult = { notified: 0, mailed: 0, failed: [], missed: others.filter((p) => !gets(p)).map((p) => p.name) };
   const site = getSettings().siteName;
+  const letter = db().prepare("insert into split_letters (split_id, person_id, pay, sent_at) values (?, ?, ?, ?)");
+  const at = now();
   for (const p of people) {
     const r = reach.get(p.id) ?? { bell: false, mail: false, address: "" };
     const b = bs.find((x) => x.person.id === p.id)!;
+    let reached = false;
     if (p.user && r.bell && p.user.id !== u.id) {
+      reached = true;
       out.notified++;
       const pays = transfers.filter((t) => t.from === p.id);
       const gets = transfers.filter((t) => t.to === p.id);
@@ -751,12 +773,16 @@ async function deliver(u: User, s: SplitRow, g: GroupRow | null, only: number[] 
       try {
         await sendMail(await letterMail(v, p.id, { to: r.address, by: u.name, member: !!p.user, url, t: tFor(p.user?.id ?? null) }), site);
         out.mailed++;
+        reached = true;
       } catch {
         out.failed.push(p.name);
       }
     }
+    // (what it asked them to pay: should it change before they pay, they can still mark what they were asked)
+    const asked = transfers.filter((t) => t.from === p.id).map((t) => ({ to: t.to, amount: t.amount }));
+    if (reached && asked.length) letter.run(s.id, p.id, JSON.stringify(asked), at);
   }
-  db().prepare("update splits set sent_at = ?, sent_by = ? where id = ?").run(now(), u.id, s.id);
+  db().prepare("update splits set sent_at = ?, sent_by = ? where id = ?").run(at, u.id, s.id);
   changed(s);
   return out;
 }

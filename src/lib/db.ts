@@ -815,6 +815,17 @@ const MIGRATIONS: string[] = [
   alter table splits add column private integer not null default 0;
   drop table split_viewers;
   `,
+  /* 36: what each one was asked to pay when it was sent out (costs.ts deliver): JSON [{to, amount}]. When
+         it has changed since and they paid by the mail, marking it paid offers what the mail said */ `
+  create table split_letters (
+    id integer primary key,
+    split_id integer not null references splits(id) on delete cascade,
+    person_id integer not null references split_people(id) on delete cascade,
+    pay text not null,
+    sent_at integer not null
+  );
+  create index split_letters_split on split_letters(split_id);
+  `,
 ];
 
 /** migrations (by the version they make) that rebuild a table others point at: run with the foreign keys off, then checked */
