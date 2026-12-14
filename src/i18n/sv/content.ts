@@ -731,8 +731,6 @@ const sv: Record<string, string> = {
   "All splits": "Alla delningar",
   "{amount} kr to {name}": "{amount} kr till {name}",
   "Who paid what on the trip, worked out and settled with Swish.": "Vem som betalade vad, uträknat och uppgjort med Swish.",
-  "Has {from} paid {amount} kr to {to}?": "Har {from} betalat {amount} kr till {to}?",
-  "Yes, it's paid": "Ja, det är betalt",
   "Marked as paid.": "Markerat som betalt.",
   "Sent to {n} person: their part is in their bell.": "Skickat till {n} person: hens del finns under klockan.",
   "Sent to {n} people: their part is in their bell.": "Skickat till {n} personer: var och ens del finns under klockan.",
@@ -788,7 +786,6 @@ const sv: Record<string, string> = {
   "{name} paid you {amount} kr.": "{name} betalade {amount} kr till dig.",
   "Came on the Monday": "Kom på måndagen",
   // shared costs: drafts, the summary by mail with its PDF, and a look at it first
-  "Received": "Mottaget",
   "Summary for {name}": "Sammanställning för {name}",
   "Sent {date} by {name}": "Skickad {date} av {name}",
   "You were there {n} of {of} days, and pay for those.": "Du var med {n} av {of} dagar och betalar för dem.",
@@ -1055,6 +1052,14 @@ const sv: Record<string, string> = {
   "Owner: everything in it, and may delete it or hand it over": "Ägare: allt i den, och kan ta bort den eller lämna över den",
   "Admin: its members and settings, its posts (delete, pin) and its shared costs": "Admin: dess medlemmar och inställningar, dess inlägg (ta bort, fästa) och dess delade kostnader",
   "The site's admins may do the same in every group and room.": "Sajtens admins kan göra samma sak i alla grupper och rum.",
+  "Mark paid": "Markera betalt",
+  "Mark received": "Markera mottaget",
+  "What did you pay?": "Vad har du betalat?",
+  "What did {name} pay you?": "Vad har {name} betalat till dig?",
+  "What did {name} pay?": "Vad har {name} betalat?",
+  "Mark as paid": "Markera som betalt",
+  "Another amount": "Annat belopp",
+  "to {name}": "till {name}",
 };
 
 export default sv;
