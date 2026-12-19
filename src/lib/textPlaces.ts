@@ -36,6 +36,7 @@ const RULES: [RegExp, string][] = [
   [/^components\/content\/Reactions/, "Reactions"],
   [/^components\/content\/ReportDialog/, "Report something"],
   [/^components\/content\/Lightbox/, "Picture viewer"],
+  [/^components\/ui\/Viewer/, "Picture viewer"],
   [/^components\/content\//, "Posts"],
   [/^components\/polls\//, "Make or edit a poll"],
   // calendar, forum, groups

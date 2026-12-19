@@ -502,7 +502,7 @@
   overflow-y: auto;
 }
 
-/* ── the viewer: one photo at a time, over everything ── */
+/* ── the viewer (ui/Viewer): one picture at a time, over everything; the albums' photos and the pictures in posts and chat ── */
 .photo-viewer {
   position: fixed;
   inset: 0;
@@ -577,6 +577,18 @@
   box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.9);
   transform-origin: 0 0;
   cursor: zoom-in;
+}
+/* a picture from a post or a message: its size unknown till it's here, so as big as it is (or fits), no bigger */
+.lb-photo.lb-own-size {
+  width: auto;
+  aspect-ratio: auto;
+  background: none;
+}
+.lb-photo.lb-own-size img {
+  width: auto;
+  height: auto;
+  max-width: 100cqw;
+  max-height: 100cqh;
 }
 .photo-viewer.zoomed .lb-photo {
   cursor: grab;
@@ -665,6 +677,16 @@
 }
 .lb-meta b {
   color: #f3ead6;
+}
+.lb-alt {
+  flex: 1;
+  text-align: center;
+  font-size: 0.875rem;
+  color: rgb(243 234 214 / 0.8);
+}
+/* (the pictures in posts and chat open over anything, dialogs too) */
+.photo-viewer.over-all {
+  z-index: 400;
 }
 .lb-caption-input {
   flex: 1;
