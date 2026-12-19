@@ -287,47 +287,6 @@ img.emoji-custom,
   max-height: none;
 }
 
-/* the picture viewer */
-.lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 400;
-  display: grid;
-  place-items: center;
-  background: rgb(0 0 0 / 0.9);
-  animation: fade 150ms ease-out;
-  touch-action: pinch-zoom;
-}
-.lightbox img {
-  max-width: calc(100vw - 24px);
-  max-height: calc(100dvh - 90px);
-  object-fit: contain;
-  border-radius: 6px;
-  box-shadow: 0 20px 60px rgb(0 0 0 / 0.6);
-}
-.lightbox .lb-bar {
-  position: absolute;
-  top: max(10px, env(safe-area-inset-top));
-  right: 10px;
-  left: 10px;
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-.lightbox .lb-bar .icon-btn {
-  background: rgb(255 255 255 / 0.12);
-  color: #fff;
-}
-.lightbox .lb-cap {
-  position: absolute;
-  bottom: max(14px, env(safe-area-inset-bottom));
-  left: 16px;
-  right: 16px;
-  text-align: center;
-  color: #ddd;
-  font-size: 0.875rem;
-}
-
 /* ── The log-in page: only its window ── */
 .auth-page {
   min-height: 100dvh;
