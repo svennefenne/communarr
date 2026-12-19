@@ -145,6 +145,7 @@ function toView(r: PhotoRow, people: Map<number, UserSummary>, canEdit: boolean)
     albumId: r.album_id,
     thumb: url(r.thumb),
     view: url(r.view),
+    full: url(r.file),
     width: r.width,
     height: r.height,
     caption: r.caption,

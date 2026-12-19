@@ -7,6 +7,8 @@ export interface PhotoView {
   albumId: number;
   thumb: string;
   view: string;
+  /** the whole (up to 4096 px): the viewer swaps to it when zoomed in */
+  full: string;
   width: number;
   height: number;
   caption: string;
