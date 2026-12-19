@@ -554,12 +554,11 @@
   touch-action: none;
 }
 .lb-track {
-  --lb-gap: 168px;
   position: absolute;
   inset: 0 72px;
   container-type: size;
   /* its own layer from the start, so the first touch doesn't wait for one */
-  will-change: transform;
+  will-change: transform, opacity;
 }
 .lb-slide {
   position: absolute;
@@ -569,6 +568,10 @@
   height: 100%;
   display: grid;
   place-items: center;
+}
+/* the ones either side: there (loaded, ready), not shown till they come in */
+.lb-slide.aside {
+  visibility: hidden;
 }
 .lb-photo {
   width: min(100cqw, 100cqh * var(--r));
@@ -696,7 +699,6 @@
 }
 @media (max-width: 699px) {
   .lb-track {
-    --lb-gap: 24px;
     inset: 0;
   }
   .lb-photo {

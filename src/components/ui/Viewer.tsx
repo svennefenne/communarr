@@ -21,21 +21,12 @@ const TAP_ZOOM = 2.5;
 /** from here `full` (an album photo's whole size, up to 4096 px) replaces `src` (its 2048 px one) */
 const SHARP_AT = 1.8;
 const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
-type Glide = { ms: number; ease: string };
-/**
- * how a picture moves on once it's let go, `d` px to where it's headed: as fast as the finger was going
- * that way (`v` px/ms; none given: a firm push, for a key or an arrow), then slowing gently to a stop.
- * The further, the longer, but never long; `most` caps it.
- */
-const glide = (d: number, v?: number, most = 420): Glide => {
-  const far = Math.abs(d);
-  const top = Math.min(most, Math.max(300, 260 + far * 0.3));
-  const u = v === undefined ? (2.4 * far) / top : Math.max(0, v * Math.sign(d));
-  const ms = Math.round(Math.min(top, Math.max(220, (2.4 * far) / Math.max(u, 0.001))));
-  // its speed as it starts, against its average: what the finger had, so it carries straight on
-  const k = Math.min(4, Math.max(0.4, (u * ms) / Math.max(far, 1)));
-  return { ms, ease: `cubic-bezier(0.25, ${(k / 4).toFixed(3)}, ${(0.25 + k / 16).toFixed(3)}, 1)` };
-};
+/** a swipe's curve: off quickly, in gently (as a song's cover in the music app's big player) */
+const SWIPE = "cubic-bezier(0.2, 0.7, 0.3, 1)";
+/** how long it takes: off to the side, the next one in, and back again when it wasn't far enough */
+const OFF = 160;
+const IN = 260;
+const BACK = 220;
 /** past the first or last one it gives less the further it's pulled */
 const rubber = (x: number, room: number) => (Math.sign(x) * room * 0.5 * Math.abs(x)) / (room + 0.5 * Math.abs(x));
 
@@ -61,28 +52,36 @@ const speed = (s: Sample[], k: "x" | "y") => {
   return last.t > first.t ? (last[k] - first[k]) / (last.t - first.t) : 0;
 };
 const css = (z: Zoom) => (z.s === 1 && !z.x && !z.y ? "" : `translate3d(${z.x}px, ${z.y}px, 0) scale(${z.s})`);
-/** the row of pictures, moved by hand (every frame of a gesture, not through React) */
-const moveTrack = (el: HTMLElement | null, x: number, y: number, g?: Glide) => {
+/** the picture `x` px to the side (and `y` down): the further to the side, the fainter */
+const look = (x: number, y: number, w: number) => ({
+  transform: `translate3d(${x}px, ${y}px, 0)`,
+  opacity: String(1 - Math.min(1, Math.abs(x) / Math.max(w, 1)) * 0.6),
+});
+/** the picture, moved by hand (every frame of a gesture, not through React): there at once, or gliding there (ms) from where it is */
+const moveTrack = (el: HTMLElement | null, x: number, y: number, ms = 0, from?: { x: number; y: number }) => {
   if (!el) return;
-  el.style.transition = g?.ms ? `transform ${g.ms}ms ${g.ease}` : "none";
-  el.style.transform = x || y ? `translate3d(${x}px, ${y}px, 0)` : "";
+  const w = el.clientWidth;
+  const was = ms && !still() ? (from ? look(from.x, from.y, w) : { transform: getComputedStyle(el).transform, opacity: getComputedStyle(el).opacity }) : null;
+  el.getAnimations().forEach((a) => a.cancel());
+  if (x || y) Object.assign(el.style, look(x, y, w));
+  else Object.assign(el.style, { transform: "", opacity: "" });
+  if (was) el.animate([was, look(x, y, w)], { duration: ms, easing: SWIPE });
 };
 /** the backdrop: lighter while it's pulled down to close (1: as it is) */
-const shade = (el: HTMLElement | null, k: number, g?: Glide) => {
+const shade = (el: HTMLElement | null, k: number, ms = 0) => {
   if (!el) return;
-  el.style.transition = g?.ms ? `background-color ${g.ms}ms ${g.ease}` : "none";
+  el.style.transition = ms ? `background-color ${ms}ms ${SWIPE}` : "none";
   el.style.backgroundColor = k < 1 ? `rgb(3 5 8 / ${(0.97 * k).toFixed(3)})` : "";
 };
-/** where the row of pictures is right now, partway through a move too */
+/** where the picture is right now, partway through a move too */
 const trackAt = (el: HTMLElement) => new DOMMatrixReadOnly(getComputedStyle(el).transform);
-/** one photo to the next: its width and the space between them (wider beside the arrows) */
-const step = (el: HTMLElement | null) => (el ? el.clientWidth + (parseFloat(getComputedStyle(el).getPropertyValue("--lb-gap")) || 0) : 0);
 
 
 /**
  * Pictures one at a time, over everything: the album's photos and the pictures in posts, comments and
- * chat. The ones either side wait beside it: a swipe slides them in (a quick flick is enough), the
- * arrows and the keys too. Two fingers pinch it bigger or smaller, a double tap (or double click) zooms
+ * chat. A swipe takes it aside under the finger, fading; let go far enough (or flicked), it goes off
+ * that way and the next comes in from the other side, as a song's cover does in the music app's big
+ * player. The arrows and the keys too, and a finger catches one that's still moving. Two fingers pinch it bigger or smaller, a double tap (or double click) zooms
  * in where you tapped and out again, and a zoomed one moves under one finger (or the mouse, or the
  * wheel; a trackpad's pinch zooms too); zoomed in far, its `full` takes over, sharper. A swipe down,
  * Esc or a tap beside it closes. Above it `top` (its buttons), below it `bottom` (its caption).
@@ -125,9 +124,11 @@ export function Viewer({
   const photo = useRef<HTMLDivElement>(null);
   const zoom = useRef<Zoom>(ONE);
   const sliding = useRef(false);
-  // the slide under way (to stop it, when a finger catches it), and where the next one starts once it's caught
+  // the one going off to the side (to stop it, when a finger catches it); where the next one starts once
+  // it's caught; and which side the next one comes in from (1: the right)
   const slide = useRef<{ dir: number; stop: () => void } | null>(null);
   const carry = useRef<number | null>(null);
+  const incoming = useRef(0);
   const gesture = useRef<Gesture | null>(null);
   const fingers = useRef(new Map<number, Pt>());
   const lastTap = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -136,8 +137,8 @@ export function Viewer({
   // (a finger's double tap is counted here; the browser's own dblclick is for the mouse)
   const lastKind = useRef("mouse");
 
-  const setTrack = (x: number, y: number, g?: Glide) => moveTrack(track.current, x, y, g);
-  const setShade = (k: number, g?: Glide) => shade(box.current, k, g);
+  const setTrack = (x: number, y: number, ms = 0) => moveTrack(track.current, x, y, ms);
+  const setShade = (k: number, ms = 0) => shade(box.current, k, ms);
   // ── the photo itself, zoomed and moved ──
   const paint = (z: Zoom) => {
     const el = photo.current;
@@ -185,69 +186,66 @@ export function Viewer({
 
   // ── to the one before or after: it slides in, then it's the one shown ──
 
-  /** `from`: where the track is now; `v`: how fast the finger sent it (none: a key or an arrow) */
+  /** off to the side, then the next one in from the other */
   const slideTo = useCallback(
-    (dir: number, from = 0, v?: number) => {
+    (dir: number) => {
       if (sliding.current) return;
       const el = track.current;
-      if (!items[index + dir]) return moveTrack(el, 0, 0, glide(-from, v));
+      if (!items[index + dir]) return moveTrack(el, 0, 0, BACK);
       sliding.current = true;
       if (zoom.current.s !== 1) commit(ONE, 0);
-      const width = step(el);
       const done = () => {
         slide.current = null;
+        incoming.current = dir;
         onIndex(index + dir);
       };
-      if (still() || !el || !width) return done();
-      const g = glide(-dir * width - from, v);
-      moveTrack(el, -dir * width, 0, g);
-      const stop = () => {
-        el.removeEventListener("transitionend", end);
-        window.clearTimeout(timer);
-      };
-      const timer = window.setTimeout(() => {
-        stop();
-        done();
-      }, g.ms + 80);
-      const end = (e: TransitionEvent) => {
-        if (e.target !== el) return;
-        stop();
-        done();
-      };
-      el.addEventListener("transitionend", end);
-      slide.current = { dir, stop };
+      if (still() || !el) return done();
+      moveTrack(el, -dir * el.clientWidth * 1.2, 0, OFF);
+      const timer = window.setTimeout(done, OFF);
+      slide.current = { dir, stop: () => window.clearTimeout(timer) };
     },
     [commit, index, onIndex, items],
   );
   /**
-   * a finger down while it slides: it holds still where it is, and is already the next one (so a quick
-   * second swipe carries straight on, instead of waiting for the first to land). How far off the middle it is.
+   * a finger down while it moves: going off, the next one is there at once, on its way in; coming in or
+   * going back, it holds still where it is. Either way it's under the finger now, and goes on from
+   * there (so quick swipes in a row each take one more). How far to the side it is.
    */
-  const catchSlide = () => {
-    const s = slide.current;
+  const catchMove = () => {
     const el = track.current;
-    if (!s || !el) return null;
-    s.stop();
-    slide.current = null;
+    if (!el) return null;
+    const s = slide.current;
+    if (s) {
+      s.stop();
+      slide.current = null;
+      carry.current = s.dir * el.clientWidth * 0.6;
+      onIndex(index + s.dir);
+      return carry.current;
+    }
+    if (!el.getAnimations().length) return null;
     const x = trackAt(el).m41;
+    if (Math.abs(x) < 1 || Math.abs(trackAt(el).m42) > 1) return null;
     moveTrack(el, x, 0);
-    carry.current = x + s.dir * step(el);
-    onIndex(index + s.dir);
-    return carry.current;
+    return x;
   };
   const go = useCallback((d: number) => slideTo(d), [slideTo]);
 
   // the new one in the middle, before it's drawn: the track back where it was, nothing zoomed
   useLayoutEffect(() => {
     sliding.current = false;
-    // (caught by a finger on its way: it stays where it was, under that finger)
+    // (caught by a finger on its way: it stays where it was, under that finger; else in from the side it comes from)
     const at = carry.current;
+    const from = incoming.current;
     carry.current = null;
+    incoming.current = 0;
     if (at === null) {
       gesture.current = null;
       fingers.current.clear();
     }
-    moveTrack(track.current, at ?? 0, 0);
+    const el = track.current;
+    if (at !== null) moveTrack(el, at, 0);
+    else if (from && el) moveTrack(el, 0, 0, IN, { x: from * el.clientWidth * 0.6, y: 0 });
+    else moveTrack(el, 0, 0);
     shade(box.current, 1);
     zoom.current = ONE;
     setZoomed(0);
@@ -286,10 +284,11 @@ export function Viewer({
     return () => window.removeEventListener("resize", f);
   }, [commit]);
 
-  // the one after next, ready (those either side are already there)
+  // the one after next, ready; those either side (there, but not shown) decoded, so they come in smoothly
   useEffect(() => {
     const q = items[index + 2];
     if (q) new Image().src = q.src;
+    track.current?.querySelectorAll<HTMLImageElement>(".lb-slide.aside img").forEach((im) => im.decode?.().catch(() => {}));
   }, [index, items]);
 
   // zoomed in far: the whole photo, once it's here
@@ -345,14 +344,14 @@ export function Viewer({
     if (!fingers.current.size) moved.current = false;
     if ((e.target as HTMLElement).closest("button, a, input, textarea") || !photo.current) return;
     const mouse = e.pointerType === "mouse";
-    if (sliding.current) {
-      const at = mouse || fingers.current.size ? null : catchSlide();
-      if (at === null) return;
+    const caught = !mouse && !fingers.current.size && zoom.current.s <= 1.01 ? catchMove() : null;
+    if (caught !== null) {
       fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      gesture.current = { kind: "swipe", x0: e.clientX - at, samples: [{ x: e.clientX, y: e.clientY, t: performance.now() }], dx: at, caught: at };
+      gesture.current = { kind: "swipe", x0: e.clientX - caught, samples: [{ x: e.clientX, y: e.clientY, t: performance.now() }], dx: caught, caught };
       moved.current = true;
       return;
     }
+    if (sliding.current) return;
     if (mouse && (e.button !== 0 || zoom.current.s <= 1.01)) return;
     fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (mouse) stage.current?.setPointerCapture(e.pointerId);
@@ -360,22 +359,13 @@ export function Viewer({
     if (fingers.current.size === 2) {
       // (a second finger: whatever the first was doing, it's a pinch now)
       if (g?.kind === "swipe" || g?.kind === "close") {
-        const back = glide(-(g.kind === "swipe" ? g.dx : g.dy));
-        setTrack(0, 0, back);
-        setShade(1, back);
+        setTrack(0, 0, BACK);
+        setShade(1, BACK);
       }
       gesture.current = pinchFrom();
       moved.current = true;
     } else if (fingers.current.size === 1) {
-      const now = performance.now();
-      const at = track.current && !mouse ? trackAt(track.current) : null;
-      if (zoom.current.s > 1.01) gesture.current = { kind: "pan", x0: e.clientX, y0: e.clientY, z0: zoom.current, live: zoom.current };
-      else if (at && Math.abs(at.m41) > 1 && Math.abs(at.m42) < 1) {
-        // (still springing back from a swipe that didn't go: it stops under the finger, and goes on from there)
-        setTrack(at.m41, 0);
-        gesture.current = { kind: "swipe", x0: e.clientX - at.m41, samples: [{ x: e.clientX, y: e.clientY, t: now }], dx: at.m41 };
-        moved.current = true;
-      } else gesture.current = { kind: "wait", x0: e.clientX, y0: e.clientY, t0: now };
+      gesture.current = zoom.current.s > 1.01 ? { kind: "pan", x0: e.clientX, y0: e.clientY, z0: zoom.current, live: zoom.current } : { kind: "wait", x0: e.clientX, y0: e.clientY, t0: performance.now() };
     }
   };
 
@@ -400,7 +390,7 @@ export function Viewer({
     if (g.kind === "swipe") {
       let dx = e.clientX - g.x0;
       // (nothing that way: it gives a little, less and less, and comes back)
-      if ((dx > 0 && !items[index - 1]) || (dx < 0 && !items[index + 1])) dx = rubber(dx, step(track.current));
+      if ((dx > 0 && !items[index - 1]) || (dx < 0 && !items[index + 1])) dx = rubber(dx, track.current?.clientWidth ?? 0);
       g.dx = dx;
       g.samples = [...g.samples.slice(-6), { x: e.clientX, y: e.clientY, t: now }];
       setTrack(dx, 0);
@@ -461,31 +451,29 @@ export function Viewer({
         toggleZoom(at.x, at.y);
       } else lastTap.current = onPhoto ? { x: e.clientX, y: e.clientY, t: now } : null;
     } else if (g.kind === "swipe") {
-      const width = step(track.current);
+      const width = track.current?.clientWidth ?? 0;
       const v = speed(g.samples, "x");
-      const flick = Math.abs(v) > 0.35 ? (v < 0 ? 1 : -1) : 0;
+      const flick = Math.abs(v) > 0.4 ? (v < 0 ? 1 : -1) : 0;
       let dir = g.dx < 0 ? 1 : -1;
-      let goes = Math.abs(g.dx) > width * 0.18 || flick === dir;
+      let goes = Math.abs(g.dx) > width / 4 || (flick === dir && Math.abs(g.dx) > 40);
       if (g.caught !== undefined) {
         // caught on its way: flicked on, the next one again (each flick one more); just touched, it lands
         // where it was going; moved and let go, to whichever is nearer
         if (flick) dir = flick;
         goes = !!flick || (Math.abs(g.dx - g.caught) > 10 && Math.abs(g.dx) > width * 0.5);
       }
-      if (goes && items[index + dir]) slideTo(dir, g.dx, v);
-      else setTrack(0, 0, glide(-g.dx, v));
+      if (goes && items[index + dir]) slideTo(dir);
+      else setTrack(0, 0, BACK);
     } else if (g.kind === "close") {
       const v = speed(g.samples, "y");
       if (g.dy > 110 || v > 0.6) {
         if (still()) return onClose();
-        const out = glide(window.innerHeight - g.dy, v, 300);
-        setTrack(0, window.innerHeight, out);
-        setShade(0, out);
-        window.setTimeout(onClose, out.ms - 20);
+        setTrack(0, window.innerHeight, 200);
+        setShade(0, 200);
+        window.setTimeout(onClose, 180);
       } else {
-        const back = glide(-g.dy, v);
-        setTrack(0, 0, back);
-        setShade(1, back);
+        setTrack(0, 0, BACK);
+        setShade(1, BACK);
       }
     }
   };
@@ -523,7 +511,7 @@ export function Viewer({
             if (!q) return null;
             const src = d === 0 && q.full && sharp.has(q.id) ? q.full : q.src;
             return (
-              <div key={q.id} className="lb-slide" style={{ left: `calc(${d} * (100% + var(--lb-gap)))` }} aria-hidden={d !== 0 || undefined}>
+              <div key={q.id} className={`lb-slide ${d ? "aside" : ""}`} aria-hidden={d !== 0 || undefined}>
                 <div
                   className={`lb-photo ${q.ratio ? "" : "lb-own-size"}`}
                   ref={d === 0 ? photo : undefined}
