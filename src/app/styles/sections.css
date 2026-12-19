@@ -558,6 +558,8 @@
   position: absolute;
   inset: 0 72px;
   container-type: size;
+  /* its own layer from the start, so the first touch doesn't wait for one */
+  will-change: transform;
 }
 .lb-slide {
   position: absolute;

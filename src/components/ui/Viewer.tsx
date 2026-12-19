@@ -21,6 +21,23 @@ const TAP_ZOOM = 2.5;
 /** from here `full` (an album photo's whole size, up to 4096 px) replaces `src` (its 2048 px one) */
 const SHARP_AT = 1.8;
 const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+type Glide = { ms: number; ease: string };
+/**
+ * how a picture moves on once it's let go, `d` px to where it's headed: as fast as the finger was going
+ * that way (`v` px/ms; none given: a firm push, for a key or an arrow), then slowing gently to a stop.
+ * The further, the longer, but never long; `most` caps it.
+ */
+const glide = (d: number, v?: number, most = 420): Glide => {
+  const far = Math.abs(d);
+  const top = Math.min(most, Math.max(300, 260 + far * 0.3));
+  const u = v === undefined ? (2.4 * far) / top : Math.max(0, v * Math.sign(d));
+  const ms = Math.round(Math.min(top, Math.max(220, (2.4 * far) / Math.max(u, 0.001))));
+  // its speed as it starts, against its average: what the finger had, so it carries straight on
+  const k = Math.min(4, Math.max(0.4, (u * ms) / Math.max(far, 1)));
+  return { ms, ease: `cubic-bezier(0.25, ${(k / 4).toFixed(3)}, ${(0.25 + k / 16).toFixed(3)}, 1)` };
+};
+/** past the first or last one it gives less the further it's pulled */
+const rubber = (x: number, room: number) => (Math.sign(x) * room * 0.5 * Math.abs(x)) / (room + 0.5 * Math.abs(x));
 
 type Zoom = { s: number; x: number; y: number };
 const ONE: Zoom = { s: 1, x: 0, y: 0 };
@@ -30,7 +47,7 @@ type Sample = { x: number; y: number; t: number };
 /** what the fingers are doing: not decided yet, sliding to the next, pulling it down to close, moving a zoomed photo, pinching */
 type Gesture =
   | { kind: "wait"; x0: number; y0: number; t0: number }
-  | { kind: "swipe"; x0: number; samples: Sample[]; dx: number }
+  | { kind: "swipe"; x0: number; samples: Sample[]; dx: number; caught?: number }
   | { kind: "close"; y0: number; samples: Sample[]; dy: number }
   | { kind: "pan"; x0: number; y0: number; z0: Zoom; live: Zoom }
   | { kind: "pinch"; d0: number; z0: Zoom; qx: number; qy: number; mx: number; my: number; live: Zoom };
@@ -45,17 +62,19 @@ const speed = (s: Sample[], k: "x" | "y") => {
 };
 const css = (z: Zoom) => (z.s === 1 && !z.x && !z.y ? "" : `translate3d(${z.x}px, ${z.y}px, 0) scale(${z.s})`);
 /** the row of pictures, moved by hand (every frame of a gesture, not through React) */
-const moveTrack = (el: HTMLElement | null, x: number, y: number, ms = 0) => {
+const moveTrack = (el: HTMLElement | null, x: number, y: number, g?: Glide) => {
   if (!el) return;
-  el.style.transition = ms ? `transform ${ms}ms ${EASE}` : "none";
+  el.style.transition = g?.ms ? `transform ${g.ms}ms ${g.ease}` : "none";
   el.style.transform = x || y ? `translate3d(${x}px, ${y}px, 0)` : "";
 };
 /** the backdrop: lighter while it's pulled down to close (1: as it is) */
-const shade = (el: HTMLElement | null, k: number, ms = 0) => {
+const shade = (el: HTMLElement | null, k: number, g?: Glide) => {
   if (!el) return;
-  el.style.transition = ms ? `background-color ${ms}ms` : "none";
+  el.style.transition = g?.ms ? `background-color ${g.ms}ms ${g.ease}` : "none";
   el.style.backgroundColor = k < 1 ? `rgb(3 5 8 / ${(0.97 * k).toFixed(3)})` : "";
 };
+/** where the row of pictures is right now, partway through a move too */
+const trackAt = (el: HTMLElement) => new DOMMatrixReadOnly(getComputedStyle(el).transform);
 /** one photo to the next: its width and the space between them (wider beside the arrows) */
 const step = (el: HTMLElement | null) => (el ? el.clientWidth + (parseFloat(getComputedStyle(el).getPropertyValue("--lb-gap")) || 0) : 0);
 
@@ -106,6 +125,9 @@ export function Viewer({
   const photo = useRef<HTMLDivElement>(null);
   const zoom = useRef<Zoom>(ONE);
   const sliding = useRef(false);
+  // the slide under way (to stop it, when a finger catches it), and where the next one starts once it's caught
+  const slide = useRef<{ dir: number; stop: () => void } | null>(null);
+  const carry = useRef<number | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const fingers = useRef(new Map<number, Pt>());
   const lastTap = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -114,8 +136,8 @@ export function Viewer({
   // (a finger's double tap is counted here; the browser's own dblclick is for the mouse)
   const lastKind = useRef("mouse");
 
-  const setTrack = (x: number, y: number, ms = 0) => moveTrack(track.current, x, y, ms);
-  const setShade = (k: number, ms = 0) => shade(box.current, k, ms);
+  const setTrack = (x: number, y: number, g?: Glide) => moveTrack(track.current, x, y, g);
+  const setShade = (k: number, g?: Glide) => shade(box.current, k, g);
   // ── the photo itself, zoomed and moved ──
   const paint = (z: Zoom) => {
     const el = photo.current;
@@ -163,40 +185,69 @@ export function Viewer({
 
   // ── to the one before or after: it slides in, then it's the one shown ──
 
+  /** `from`: where the track is now; `v`: how fast the finger sent it (none: a key or an arrow) */
   const slideTo = useCallback(
-    (dir: number, from = 0) => {
+    (dir: number, from = 0, v?: number) => {
       if (sliding.current) return;
       const el = track.current;
-      if (!items[index + dir]) return moveTrack(el, 0, 0, 220);
+      if (!items[index + dir]) return moveTrack(el, 0, 0, glide(-from, v));
       sliding.current = true;
       if (zoom.current.s !== 1) commit(ONE, 0);
       const width = step(el);
-      const ms = still() ? 0 : Math.round(Math.max(160, Math.min(260, ((width - Math.abs(from)) / width) * 260)));
-      const done = () => onIndex(index + dir);
-      if (!ms || !el || !width) return done();
-      moveTrack(el, -dir * width, 0, ms);
-      const timer = window.setTimeout(() => {
-        el.removeEventListener("transitionend", end);
-        done();
-      }, ms + 80);
-      const end = (e: TransitionEvent) => {
-        if (e.target !== el) return;
+      const done = () => {
+        slide.current = null;
+        onIndex(index + dir);
+      };
+      if (still() || !el || !width) return done();
+      const g = glide(-dir * width - from, v);
+      moveTrack(el, -dir * width, 0, g);
+      const stop = () => {
         el.removeEventListener("transitionend", end);
         window.clearTimeout(timer);
+      };
+      const timer = window.setTimeout(() => {
+        stop();
+        done();
+      }, g.ms + 80);
+      const end = (e: TransitionEvent) => {
+        if (e.target !== el) return;
+        stop();
         done();
       };
       el.addEventListener("transitionend", end);
+      slide.current = { dir, stop };
     },
     [commit, index, onIndex, items],
   );
+  /**
+   * a finger down while it slides: it holds still where it is, and is already the next one (so a quick
+   * second swipe carries straight on, instead of waiting for the first to land). How far off the middle it is.
+   */
+  const catchSlide = () => {
+    const s = slide.current;
+    const el = track.current;
+    if (!s || !el) return null;
+    s.stop();
+    slide.current = null;
+    const x = trackAt(el).m41;
+    moveTrack(el, x, 0);
+    carry.current = x + s.dir * step(el);
+    onIndex(index + s.dir);
+    return carry.current;
+  };
   const go = useCallback((d: number) => slideTo(d), [slideTo]);
 
   // the new one in the middle, before it's drawn: the track back where it was, nothing zoomed
   useLayoutEffect(() => {
     sliding.current = false;
-    gesture.current = null;
-    fingers.current.clear();
-    moveTrack(track.current, 0, 0);
+    // (caught by a finger on its way: it stays where it was, under that finger)
+    const at = carry.current;
+    carry.current = null;
+    if (at === null) {
+      gesture.current = null;
+      fingers.current.clear();
+    }
+    moveTrack(track.current, at ?? 0, 0);
     shade(box.current, 1);
     zoom.current = ONE;
     setZoomed(0);
@@ -226,6 +277,7 @@ export function Viewer({
   }, [go, onClose, keys]);
   useEffect(() => {
     box.current?.focus();
+    return () => slide.current?.stop();
   }, []);
   // a new size (turned on its side): unzoomed, as it fits now
   useEffect(() => {
@@ -291,8 +343,16 @@ export function Viewer({
   const onDown = (e: React.PointerEvent) => {
     lastKind.current = e.pointerType;
     if (!fingers.current.size) moved.current = false;
-    if ((e.target as HTMLElement).closest("button, a, input, textarea") || sliding.current || !photo.current) return;
+    if ((e.target as HTMLElement).closest("button, a, input, textarea") || !photo.current) return;
     const mouse = e.pointerType === "mouse";
+    if (sliding.current) {
+      const at = mouse || fingers.current.size ? null : catchSlide();
+      if (at === null) return;
+      fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      gesture.current = { kind: "swipe", x0: e.clientX - at, samples: [{ x: e.clientX, y: e.clientY, t: performance.now() }], dx: at, caught: at };
+      moved.current = true;
+      return;
+    }
     if (mouse && (e.button !== 0 || zoom.current.s <= 1.01)) return;
     fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (mouse) stage.current?.setPointerCapture(e.pointerId);
@@ -300,13 +360,22 @@ export function Viewer({
     if (fingers.current.size === 2) {
       // (a second finger: whatever the first was doing, it's a pinch now)
       if (g?.kind === "swipe" || g?.kind === "close") {
-        setTrack(0, 0, 200);
-        setShade(1, 200);
+        const back = glide(-(g.kind === "swipe" ? g.dx : g.dy));
+        setTrack(0, 0, back);
+        setShade(1, back);
       }
       gesture.current = pinchFrom();
       moved.current = true;
     } else if (fingers.current.size === 1) {
-      gesture.current = zoom.current.s > 1.01 ? { kind: "pan", x0: e.clientX, y0: e.clientY, z0: zoom.current, live: zoom.current } : { kind: "wait", x0: e.clientX, y0: e.clientY, t0: performance.now() };
+      const now = performance.now();
+      const at = track.current && !mouse ? trackAt(track.current) : null;
+      if (zoom.current.s > 1.01) gesture.current = { kind: "pan", x0: e.clientX, y0: e.clientY, z0: zoom.current, live: zoom.current };
+      else if (at && Math.abs(at.m41) > 1 && Math.abs(at.m42) < 1) {
+        // (still springing back from a swipe that didn't go: it stops under the finger, and goes on from there)
+        setTrack(at.m41, 0);
+        gesture.current = { kind: "swipe", x0: e.clientX - at.m41, samples: [{ x: e.clientX, y: e.clientY, t: now }], dx: at.m41 };
+        moved.current = true;
+      } else gesture.current = { kind: "wait", x0: e.clientX, y0: e.clientY, t0: now };
     }
   };
 
@@ -321,15 +390,17 @@ export function Viewer({
       const dy = e.clientY - g.y0;
       if (Math.hypot(dx, dy) < 8) return;
       moved.current = true;
-      if (Math.abs(dx) > Math.abs(dy)) gesture.current = { kind: "swipe", x0: g.x0, samples: [{ x: e.clientX, y: e.clientY, t: now }], dx: 0 };
-      else if (dy > 0) gesture.current = { kind: "close", y0: g.y0, samples: [{ x: e.clientX, y: e.clientY, t: now }], dy: 0 };
+      // (it starts from here, not with a jump the size of the few px it took to tell)
+      const slop = (d: number) => Math.sign(d) * Math.min(Math.abs(d), 8);
+      if (Math.abs(dx) > Math.abs(dy)) gesture.current = { kind: "swipe", x0: g.x0 + slop(dx), samples: [{ x: e.clientX, y: e.clientY, t: now }], dx: 0 };
+      else if (dy > 0) gesture.current = { kind: "close", y0: g.y0 + slop(dy), samples: [{ x: e.clientX, y: e.clientY, t: now }], dy: 0 };
       else gesture.current = null;
       return onMove(e);
     }
     if (g.kind === "swipe") {
       let dx = e.clientX - g.x0;
-      // (nothing that way: it gives a little, and comes back)
-      if ((dx > 0 && !items[index - 1]) || (dx < 0 && !items[index + 1])) dx *= 0.3;
+      // (nothing that way: it gives a little, less and less, and comes back)
+      if ((dx > 0 && !items[index - 1]) || (dx < 0 && !items[index + 1])) dx = rubber(dx, step(track.current));
       g.dx = dx;
       g.samples = [...g.samples.slice(-6), { x: e.clientX, y: e.clientY, t: now }];
       setTrack(dx, 0);
@@ -392,21 +463,29 @@ export function Viewer({
     } else if (g.kind === "swipe") {
       const width = step(track.current);
       const v = speed(g.samples, "x");
-      const dir = g.dx < 0 ? 1 : -1;
-      const far = Math.abs(g.dx) > width * 0.18;
-      const flick = Math.abs(v) > 0.35 && Math.sign(v) === Math.sign(g.dx);
-      if ((far || flick) && items[index + dir]) slideTo(dir, g.dx);
-      else setTrack(0, 0, 240);
+      const flick = Math.abs(v) > 0.35 ? (v < 0 ? 1 : -1) : 0;
+      let dir = g.dx < 0 ? 1 : -1;
+      let goes = Math.abs(g.dx) > width * 0.18 || flick === dir;
+      if (g.caught !== undefined) {
+        // caught on its way: flicked on, the next one again (each flick one more); just touched, it lands
+        // where it was going; moved and let go, to whichever is nearer
+        if (flick) dir = flick;
+        goes = !!flick || (Math.abs(g.dx - g.caught) > 10 && Math.abs(g.dx) > width * 0.5);
+      }
+      if (goes && items[index + dir]) slideTo(dir, g.dx, v);
+      else setTrack(0, 0, glide(-g.dx, v));
     } else if (g.kind === "close") {
       const v = speed(g.samples, "y");
       if (g.dy > 110 || v > 0.6) {
         if (still()) return onClose();
-        setTrack(0, window.innerHeight, 200);
-        setShade(0, 200);
-        window.setTimeout(onClose, 180);
+        const out = glide(window.innerHeight - g.dy, v, 300);
+        setTrack(0, window.innerHeight, out);
+        setShade(0, out);
+        window.setTimeout(onClose, out.ms - 20);
       } else {
-        setTrack(0, 0, 240);
-        setShade(1, 240);
+        const back = glide(-g.dy, v);
+        setTrack(0, 0, back);
+        setShade(1, back);
       }
     }
   };
@@ -456,6 +535,7 @@ export function Viewer({
                     alt={d === 0 ? q.alt || label : ""}
                     className={loaded.has(src) ? "in" : ""}
                     onLoad={() => setLoaded((s) => (s.has(src) ? s : new Set(s).add(src)))}
+                    decoding="async"
                     draggable={false}
                   />
                 </div>
