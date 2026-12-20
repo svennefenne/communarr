@@ -19,6 +19,8 @@ export const QUALITIES: Record<StreamQuality, Quality> = {
   "1080p30": { height: 1080, fps: 30, bitrate: 4_500_000 },
   "1080p60": { height: 1080, fps: 60, bitrate: 7_000_000 },
 };
+/** a stream's connection not through by now: it won't be (else, with no way at all found, it would wait for ever) */
+const GIVE_UP = 20_000;
 /** through a TURN server: at most this, so the site's machine isn't swamped */
 const RELAYED: Quality = { height: 720, fps: 30, bitrate: 1_500_000 };
 
@@ -60,6 +62,9 @@ function stereo(sdp: string): string {
   );
 }
 
+/** one who watches you: still connecting, getting it (straight, or through the TURN server), or out of reach */
+export type ViewerState = "connecting" | "on" | "relayed" | "failed";
+
 export interface Watching {
   conn: number;
   userId: number;
@@ -82,6 +87,10 @@ interface Ctx {
   liveAudio: boolean;
   /** the conns watching you */
   viewers: number[];
+  /** how it goes for each who asked to watch you (out of reach: kept, till they ask again or leave) */
+  audience: Record<number, ViewerState>;
+  /** what you share, as it's taken (for your own preview) */
+  share: MediaStream | null;
   prefs: StreamPrefs;
   goLive: (p: StreamPrefs) => Promise<void>;
   stopLive: () => void;
@@ -113,6 +122,8 @@ export function StreamProvider({ children }: { children: React.ReactNode }) {
   const [live, setLive] = useState(false);
   const [liveAudio, setLiveAudio] = useState(false);
   const [viewers, setViewers] = useState<number[]>([]);
+  const [audience, setAudience] = useState<Record<number, ViewerState>>({});
+  const [share, setShare] = useState<MediaStream | null>(null);
   const [prefs, setPrefs] = useState<StreamPrefs>(DEFAULT_PREFS);
   const [watching, setWatching] = useState<Watching | null>(null);
   const [camsHidden, setCamsHidden] = useState(false);
@@ -171,12 +182,29 @@ export function StreamProvider({ children }: { children: React.ReactNode }) {
 
   // ── yours: going live, and a connection to each one who watches ──
 
-  const dropViewer = useCallback((c: number) => {
-    out.current.get(c)?.close();
-    out.current.delete(c);
-    waiting.current.delete(`v${c}`);
-    setViewers([...out.current.keys()]);
+  /** how it goes for a viewer (null: not watching) */
+  const mark = useCallback((c: number, st: ViewerState | null) => {
+    setAudience((a) => {
+      if (st ? a[c] === st : !(c in a)) return a;
+      const n = { ...a };
+      if (st) n[c] = st;
+      else delete n[c];
+      return n;
+    });
   }, []);
+  // (who a viewer is, for saying so when their stream doesn't get through)
+  const peersNow = useRef<{ conn: number; userId: number }[]>([]);
+
+  const dropViewer = useCallback(
+    (c: number, failed = false) => {
+      out.current.get(c)?.close();
+      out.current.delete(c);
+      waiting.current.delete(`v${c}`);
+      setViewers([...out.current.keys()]);
+      mark(c, failed ? "failed" : null);
+    },
+    [mark],
+  );
 
   const addViewer = useCallback(
     async (c: number) => {
@@ -186,6 +214,7 @@ export function StreamProvider({ children }: { children: React.ReactNode }) {
       const pc = new RTCPeerConnection({ iceServers: ice.current });
       out.current.set(c, pc);
       setViewers([...out.current.keys()]);
+      mark(c, "connecting");
       const q = quality.current;
       for (const track of s.getTracks()) {
         const h = track.kind === "video" ? (track.getSettings().height ?? q.height) : 0;
@@ -196,21 +225,35 @@ export function StreamProvider({ children }: { children: React.ReactNode }) {
         });
       }
       pc.onicecandidate = (e) => e.candidate && send(c, { stream: "ice-s", candidate: e.candidate.toJSON() });
+      let through = false;
       pc.onconnectionstatechange = () => {
+        if (pc.connectionState === "connected") through = true;
         if (pc.connectionState === "connected")
           // through the TURN server: the lower quality (checked again in a moment, the way can change)
           for (const wait of [0, 3000])
             setTimeout(() => {
               if (out.current.get(c) !== pc) return;
-              void relayed(pc).then((r) => encodeAs(pc.getSenders().find((x) => x.track?.kind === "video"), r ? { height: Math.min(RELAYED.height, q.height), fps: Math.min(RELAYED.fps, q.fps), bitrate: Math.min(RELAYED.bitrate, q.bitrate) } : q));
+              void relayed(pc).then((r) => {
+                if (out.current.get(c) === pc) mark(c, r ? "relayed" : "on");
+                return encodeAs(pc.getSenders().find((x) => x.track?.kind === "video"), r ? { height: Math.min(RELAYED.height, q.height), fps: Math.min(RELAYED.fps, q.fps), bitrate: Math.min(RELAYED.bitrate, q.bitrate) } : q);
+              });
             }, wait);
-        if (pc.connectionState === "failed" || pc.connectionState === "closed") dropViewer(c);
+        if (pc.connectionState === "failed") gaveUp();
+        else if (pc.connectionState === "closed" && out.current.get(c) === pc) dropViewer(c);
       };
+      // not through: say so (they try once more themselves)
+      const gaveUp = () => {
+        if (out.current.get(c) !== pc) return;
+        dropViewer(c, true);
+        const who = peersNow.current.find((p) => p.conn === c)?.userId;
+        void loadMembers().then((list) => toast(t("Your stream didn't get through to {name}.", { name: list.find((u) => u.id === who)?.name ?? t("Someone") }), { kind: "err" }));
+      };
+      setTimeout(() => !through && gaveUp(), GIVE_UP);
       const offer = await pc.createOffer();
       await pc.setLocalDescription({ type: "offer", sdp: stereo(offer.sdp ?? "") });
       send(c, { stream: "offer", sdp: pc.localDescription!.toJSON() });
     },
-    [send, dropViewer],
+    [send, dropViewer, mark, toast, t],
   );
 
   const stopLive = useCallback(() => {
@@ -220,6 +263,8 @@ export function StreamProvider({ children }: { children: React.ReactNode }) {
     }
     display.current?.getTracks().forEach((tr) => tr.stop());
     display.current = null;
+    setShare(null);
+    setAudience({});
     setLive(false);
     setLiveAudio(false);
     if (watchRef.current?.self) setWatch(null);
@@ -262,6 +307,7 @@ export function StreamProvider({ children }: { children: React.ReactNode }) {
       }
       display.current?.getTracks().forEach((tr) => tr.stop());
       display.current = s;
+      setShare(s);
       quality.current = q;
       const audio = s.getAudioTracks().length > 0;
       setLive(true);
@@ -324,14 +370,19 @@ export function StreamProvider({ children }: { children: React.ReactNode }) {
         setWatch((w) => (w?.conn === c ? { ...w, stream } : w));
       };
       pc.onicecandidate = (e) => e.candidate && send(c, { stream: "ice-v", candidate: e.candidate.toJSON() });
+      const failed = () => {
+        if (inc.current?.pc !== pc) return;
+        const turn = ice.current.some((x) => [x.urls].flat().some((u) => /^turns?:/.test(u)));
+        setWatch((w) => (w?.conn === c && w.state !== "failed" ? { ...w, state: "failed", error: turn ? t("Couldn't reach them.") : t("Couldn't reach them directly, and streams may not go through the site's server.") } : w));
+      };
+      let through = false;
       pc.onconnectionstatechange = () => {
         if (inc.current?.pc !== pc) return;
+        if (pc.connectionState === "connected") through = true;
         if (pc.connectionState === "connected") void relayed(pc).then((r) => setWatch((w) => (w?.conn === c ? { ...w, state: "playing", relayed: r, error: undefined } : w)));
-        if (pc.connectionState === "failed") {
-          const turn = ice.current.some((x) => [x.urls].flat().some((u) => /^turns?:/.test(u)));
-          setWatch((w) => (w?.conn === c ? { ...w, state: "failed", error: turn ? t("Couldn't reach them.") : t("Couldn't reach them directly, and streams may not go through the site's server.") } : w));
-        }
+        if (pc.connectionState === "failed") failed();
       };
+      setTimeout(() => !through && failed(), GIVE_UP);
       await pc.setRemoteDescription(sdp);
       await flush(`s${c}`, pc);
       const answer = await pc.createAnswer();
@@ -387,6 +438,7 @@ export function StreamProvider({ children }: { children: React.ReactNode }) {
     const { room: r, conn: c } = d as { room: number; conn: number };
     if (r !== roomRef.current) return;
     dropViewer(c);
+    mark(c, null);
     if (watchRef.current?.conn === c) {
       closeIncoming();
       setWatch(null);
@@ -415,6 +467,7 @@ export function StreamProvider({ children }: { children: React.ReactNode }) {
   }, [v.room, stopLive, closeIncoming, setWatch]);
 
   const peers = v.room != null ? (v.channels[v.room] ?? []) : [];
+  peersNow.current = peers;
   const liveKey = peers.map((p) => `${p.conn}:${p.live ? 1 : 0}`).join(",");
 
   // what the channel says: the one you watch stopped; you're live but the site lost it (back after a
@@ -471,7 +524,7 @@ export function StreamProvider({ children }: { children: React.ReactNode }) {
   // leaving the page stops it all (the browser ends the capture itself)
   useEffect(() => () => display.current?.getTracks().forEach((tr) => tr.stop()), []);
 
-  const value: Ctx = { canGoLive: device && allowed, canShare: device && allowed && v.room != null, live, liveAudio, viewers, prefs, goLive, stopLive, watching, watch, unwatch, camsHidden, setCamsHidden };
+  const value: Ctx = { canGoLive: device && allowed, canShare: device && allowed && v.room != null, live, liveAudio, viewers, audience, share, prefs, goLive, stopLive, watching, watch, unwatch, camsHidden, setCamsHidden };
   const now = useRef<Ctx | null>(null);
   useEffect(() => {
     now.current = value;
