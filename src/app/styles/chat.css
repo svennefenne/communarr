@@ -1385,6 +1385,99 @@ button.live-tag:hover,
   flex-wrap: wrap;
   justify-content: space-between;
 }
+/* what you share, live and small (VoiceDock's SharePreview): in the panel above its buttons, with who
+   gets it; in the floating dock a thumbnail beside them */
+.share-preview {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.sh-screen {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #000;
+  cursor: zoom-in;
+}
+.sh-screen.on {
+  outline: 2px solid var(--err);
+  outline-offset: 1px;
+  cursor: zoom-out;
+}
+.sh-screen video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.sh-screen .live-tag {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+}
+.sh-still {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  background: rgb(0 0 0 / 0.65);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+.sh-info {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.sh-info b {
+  font-size: 0.8125rem;
+}
+.sh-viewers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+}
+.sh-viewers li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--muted);
+}
+.sh-viewers li.on,
+.sh-viewers li.relayed {
+  color: var(--ok);
+}
+.sh-viewers li.failed {
+  color: var(--err);
+}
+.share-preview.small {
+  flex: none;
+  display: block;
+}
+.share-preview.small .sh-screen {
+  width: 64px;
+  border-radius: 6px;
+}
+.share-preview.small .sh-still {
+  font-size: 0.5rem;
+}
+.vc-viewers.failed {
+  color: var(--err);
+}
 /* at the top of the room */
 .voice-bar {
   display: flex;

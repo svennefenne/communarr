@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Eye, Headphones, HeadphoneOff, Mic, MicOff, MonitorOff, MonitorUp, PhoneOff, Radio, Settings2, Video, VideoOff } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, Eye, Headphones, HeadphoneOff, LoaderCircle, Mic, MicOff, MonitorOff, MonitorUp, PhoneOff, Radio, Settings2, Video, VideoOff } from "lucide-react";
 import { useVoice, type VoicePeer } from "./VoiceProvider";
 import { useApp, useT } from "@/components/app/AppProvider";
 import { useMembers } from "@/components/app/useMembers";
@@ -11,7 +11,7 @@ import type { UserSummary } from "@/lib/types";
 import { Modal } from "@/components/ui/ui";
 import { keyName } from "./pipeline";
 import { VoiceSettings } from "./VoiceSettings";
-import { useStream } from "./StreamProvider";
+import { useStream, type ViewerState } from "./StreamProvider";
 import { GoLiveDialog } from "./StreamPlayer";
 import { useCallControlsElsewhere, useCallControlsHere } from "./dockSlot";
 
@@ -57,6 +57,74 @@ function Face({ p, user, talking, me }: { p: VoicePeer; user?: UserSummary; talk
     <button type="button" className={`vc-face live ${talking ? "talking" : ""} ${on ? "watching" : ""}`} onClick={() => (on ? s.unwatch() : s.watch(p.conn, p.userId))} aria-pressed={on} aria-label={label} title={label}>
       {face}
     </button>
+  );
+}
+
+/**
+ * While you share: what you share, live and small (so you see it's going out, and what), and how it
+ * goes for each who watches: connecting, getting it, or not reached. A press shows it larger. `small`:
+ * the floating dock's thumbnail, the rest in its tooltip.
+ */
+function SharePreview({ small = false }: { small?: boolean }) {
+  const s = useStream();
+  const v = useVoice();
+  const t = useT();
+  const { conn, me } = useApp();
+  const people = useMembers();
+  const ref = useRef<HTMLVideoElement>(null);
+  const [still, setStill] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    const video = s.share?.getVideoTracks()[0];
+    if (!el || !s.share) return;
+    el.srcObject = s.share;
+    void el.play().catch(() => {});
+    // (the window shared is hidden or minimised: no picture goes out)
+    const on = () => setStill(!!video?.muted);
+    on();
+    video?.addEventListener("mute", on);
+    video?.addEventListener("unmute", on);
+    return () => {
+      video?.removeEventListener("mute", on);
+      video?.removeEventListener("unmute", on);
+    };
+  }, [s.share]);
+  if (!s.share || !me || conn == null) return null;
+  const peers = v.room != null ? (v.channels[v.room] ?? []) : [];
+  const who = Object.entries(s.audience).map(([c, st]) => ({ conn: Number(c), st, user: people.get(peers.find((p) => p.conn === Number(c))?.userId ?? 0) }));
+  const word: Record<ViewerState, string> = { connecting: t("connecting…"), on: t("watching"), relayed: t("watching, via the server"), failed: t("didn't get it") };
+  const summary = who.length ? who.map((w) => `${w.user?.name ?? t("Someone")}: ${word[w.st]}`).join("\n") : t("No one is watching yet");
+  const open = !!s.watching?.self;
+  const label = open ? t("Close the larger view") : t("See it larger");
+  const screen = (
+    <button type="button" className={`sh-screen ${open ? "on" : ""}`} onClick={() => (open ? s.unwatch() : s.watch(conn, me.id))} aria-pressed={open} aria-label={`${t("What you share")} · ${label}`} title={small ? `${t("What you share")} · ${label}\n${summary}` : label}>
+      <video ref={ref} autoPlay playsInline muted />
+      {still ? <span className="sh-still">{t("No picture")}</span> : null}
+      {small ? null : <span className="live-tag">{t("LIVE")}</span>}
+    </button>
+  );
+  if (small) return <div className="share-preview small">{screen}</div>;
+  return (
+    <div className="share-preview">
+      {screen}
+      <div className="sh-info">
+        <b>{s.liveAudio ? t("You're sharing, with sound") : t("You're sharing")}</b>
+        {still ? <span className="tiny err-text">{t("No picture is going out: the window you share may be minimised.")}</span> : null}
+        {who.length ? (
+          <ul className="sh-viewers">
+            {who.map((w) => (
+              <li key={w.conn} className={w.st} title={`${w.user?.name ?? t("Someone")}: ${word[w.st]}`}>
+                {w.user ? <Avatar user={w.user} size={18} /> : null}
+                <span className="ellipsis">{(w.user?.name ?? t("Someone")).split(" ")[0]}</span>
+                {w.st === "connecting" ? <LoaderCircle size={12} className="spin" /> : w.st === "failed" ? <AlertTriangle size={12} /> : <Eye size={12} />}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <span className="tiny muted">{t("No one is watching yet")}</span>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -109,10 +177,11 @@ function Dock({ inline = false }: { inline?: boolean }) {
           </div>
         </>
       )}
+      {s.live ? <SharePreview small={!inline} /> : null}
       <div className="vc-btns">
-        {s.live ? (
-          <span className="vc-viewers" title={s.viewers.length ? s.viewers.map((c) => people.get(peers.find((p) => p.conn === c)?.userId ?? 0)?.name ?? t("Someone")).join(", ") : t("No one is watching yet")}>
-            <Eye size={14} /> {s.viewers.length}
+        {s.live && !inline ? (
+          <span className={`vc-viewers ${Object.values(s.audience).includes("failed") ? "failed" : ""}`} title={s.viewers.length ? s.viewers.map((c) => people.get(peers.find((p) => p.conn === c)?.userId ?? 0)?.name ?? t("Someone")).join(", ") : t("No one is watching yet")}>
+            {Object.values(s.audience).includes("failed") ? <AlertTriangle size={14} /> : <Eye size={14} />} {s.viewers.length}
           </span>
         ) : null}
         {/* push to talk: which key, lit while it's held */}
