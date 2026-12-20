@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { CircleAlert, Sparkles } from "lucide-react";
+import { CircleAlert, Mail, Sparkles } from "lucide-react";
 import type { Boot, Me, SiteInfo } from "@/lib/bootTypes";
 import type { LiveState, NotificationItem } from "@/lib/types";
 import { makeT, setClientLang, type T } from "@/lib/i18n";
@@ -29,9 +29,13 @@ type Handler = (data: unknown) => void;
 interface Toast {
   id: number;
   text: string;
-  kind: "info" | "err";
+  kind: ToastKind;
   href?: string;
+  title?: string;
 }
+/** info: something happened; err: it went wrong; dm: a direct message (its sender as the title) */
+type ToastKind = "info" | "err" | "dm";
+type ToastOpts = { kind?: ToastKind; href?: string; title?: string };
 
 interface Ctx {
   me: Me | null;
@@ -41,7 +45,7 @@ interface Ctx {
   conn: number | null;
   presence: Map<number, LiveState>;
   on: (type: string, fn: Handler) => () => void;
-  toast: (text: string, opts?: { kind?: "info" | "err"; href?: string }) => void;
+  toast: (text: string, opts?: ToastOpts) => void;
   search: { open: boolean; query: string };
   openSearch: (query?: string) => void;
   closeSearch: () => void;
@@ -127,10 +131,11 @@ export function AppProvider({ boot, children }: { boot: Boot; children: React.Re
     return () => void handlers.current.get(type)?.delete(fn);
   }, []);
 
-  const toast = useCallback((text: string, opts: { kind?: "info" | "err"; href?: string } = {}) => {
+  const toast = useCallback((text: string, opts: ToastOpts = {}) => {
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t.slice(-3), { id, text, kind: opts.kind ?? "info", href: opts.href }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), opts.kind === "err" ? 6000 : 4200);
+    // (a direct message: one at a time from the same conversation, the newest; it stays longer, it's for you)
+    setToasts((t) => [...t.filter((x) => !(opts.kind === "dm" && x.kind === "dm" && x.href === opts.href)).slice(-3), { id, text, kind: opts.kind ?? "info", href: opts.href, title: opts.title }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), opts.kind === "err" ? 6000 : opts.kind === "dm" ? 8000 : 4200);
   }, []);
 
   const report = useCallback((visible: boolean, idle: boolean) => {
@@ -187,12 +192,13 @@ export function AppProvider({ boot, children }: { boot: Boot; children: React.Re
         } else if (t === "notifyCount") {
           setCounts((c) => ({ ...c, notifications: (d as { unread: number }).unread }));
         } else if (t === "unread") {
-          const u = d as { room: number; n: number };
+          const u = d as { room: number; n: number; dm?: unknown };
           setCounts((c) => {
             const rooms = { ...c.rooms };
             if (u.n) rooms[u.room] = u.n;
             else delete rooms[u.room];
-            return { ...c, rooms, chat: Object.keys(rooms).length };
+            const dms = !u.n ? c.dms.filter((r) => r !== u.room) : u.dm && !c.dms.includes(u.room) ? [...c.dms, u.room] : c.dms;
+            return { ...c, rooms, chat: Object.keys(rooms).length, dms };
           });
         } else if (t === "refresh") {
           router.refresh();
@@ -316,14 +322,21 @@ export function AppProvider({ boot, children }: { boot: Boot; children: React.Re
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`panel toast ${t.kind === "err" ? "err" : ""}`}
+            className={`panel toast ${t.kind === "info" ? "" : t.kind}`}
             onClick={() => {
               setToasts((x) => x.filter((y) => y.id !== t.id));
               if (t.href) router.push(t.href);
             }}
           >
-            <span className="toast-icon">{t.kind === "err" ? <CircleAlert size={18} /> : <Sparkles size={18} />}</span>
-            <span className="grow">{t.text}</span>
+            <span className="toast-icon">{t.kind === "err" ? <CircleAlert size={18} /> : t.kind === "dm" ? <Mail size={18} /> : <Sparkles size={18} />}</span>
+            {t.title ? (
+              <span className="grow toast-body">
+                <b className="ellipsis">{t.title}</b>
+                <span className="toast-text">{t.text}</span>
+              </span>
+            ) : (
+              <span className="grow">{t.text}</span>
+            )}
           </div>
         ))}
       </div>

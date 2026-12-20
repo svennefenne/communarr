@@ -54,17 +54,17 @@ export function siteInfo(u: User | null, lang?: Lang): SiteInfo {
 }
 
 /** Unread messages per room (rooms with any), for someone. */
-export function roomUnread(userId: number): Record<number, number> {
+export function roomUnread(userId: number): { rooms: Record<number, number>; dms: number[] } {
   const rows = db()
     .prepare(
-      `select rm.room_id id, (select count(*) from messages m where m.room_id = rm.room_id and m.id > rm.last_read_id and m.deleted = 0 and m.kind = 'text' and (m.author_id is null or m.author_id != rm.user_id)) n
+      `select rm.room_id id, r.kind, (select count(*) from messages m where m.room_id = rm.room_id and m.id > rm.last_read_id and m.deleted = 0 and m.kind = 'text' and (m.author_id is null or m.author_id != rm.user_id)) n
        from room_members rm join rooms r on r.id = rm.room_id
        where rm.user_id = ? and r.archived = 0 and rm.notify != 'none'`,
     )
-    .all(userId) as { id: number; n: number }[];
-  const out: Record<number, number> = {};
-  for (const r of rows) if (r.n) out[r.id] = r.n;
-  return out;
+    .all(userId) as { id: number; kind: string; n: number }[];
+  const rooms: Record<number, number> = {};
+  for (const r of rows) if (r.n) rooms[r.id] = r.n;
+  return { rooms, dms: rows.filter((r) => r.n && r.kind === "dm").map((r) => r.id) };
 }
 
 export function unreadNotifications(userId: number): number {
@@ -73,10 +73,10 @@ export function unreadNotifications(userId: number): number {
 
 /** What the browser starts with; lang is the viewer's language (requestLang()). */
 export function boot(u: User | null, lang?: Lang): Boot {
-  const rooms = u ? roomUnread(u.id) : {};
+  const { rooms, dms } = u ? roomUnread(u.id) : { rooms: {}, dms: [] };
   return {
     me: u ? me(u) : null,
     site: siteInfo(u, lang),
-    counts: { notifications: u ? unreadNotifications(u.id) : 0, chat: Object.keys(rooms).length, rooms },
+    counts: { notifications: u ? unreadNotifications(u.id) : 0, chat: Object.keys(rooms).length, rooms, dms },
   };
 }
