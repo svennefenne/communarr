@@ -292,6 +292,21 @@ html[data-nav="icons"] .tab .tab-label {
   background: var(--on-accent);
   box-shadow: none;
 }
+/* unread direct messages: a number, where other chat gets the dot (they're for you) */
+.tab-count {
+  top: -5px;
+  right: -7px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  line-height: 17px;
+  letter-spacing: 0;
+  box-shadow: 0 0 0 2px var(--bg-1);
+}
+.tab.active .tab-count {
+  background: var(--on-accent);
+  color: var(--accent);
+}
 .hd-right {
   display: flex;
   align-items: center;

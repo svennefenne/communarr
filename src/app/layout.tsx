@@ -32,6 +32,7 @@ import { VoiceDock } from "@/components/voice/VoiceDock";
 import { StreamProvider } from "@/components/voice/StreamProvider";
 import { StreamPlayer } from "@/components/voice/StreamPlayer";
 import { SiteSounds } from "@/components/app/SiteSounds";
+import { DmNotice } from "@/components/chat/DmNotice";
 import { SearchOverlay } from "@/components/search/SearchOverlay";
 import { Lightbox } from "@/components/content/Lightbox";
 import { LinkPeekHost } from "@/components/content/LinkPeek";
@@ -115,6 +116,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   <VoiceDock />
                   <StreamPlayer />
                   {user ? <SiteSounds /> : null}
+                  {user ? <DmNotice /> : null}
                   {user ? <LinkPeekHost /> : null}
                   {user ? <SeenNotifications /> : null}
                   <SearchOverlay />

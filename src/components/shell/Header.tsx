@@ -124,12 +124,19 @@ function SiteHeader({ pathname }: { pathname: string }) {
         <nav className="hd-nav" aria-label={t("Sections")} aria-keyshortcuts="Q E" ref={navRef}>
           {sections.map((s, i) => {
             const Icon = s.icon;
-            const dot = s.href === "/chat" && counts.chat > 0;
+            const chat = s.href === "/chat";
+            const dms = chat ? counts.dms.length : 0;
+            const dot = chat && counts.chat > 0 && !dms;
             return (
               <Link key={s.href} href={s.href} data-section className={`tab ${i === activeIdx ? "active" : ""} ${s.iconOnly ? "icon-only" : ""}`} aria-current={i === activeIdx ? "page" : undefined} title={t(s.label)}>
                 <Icon size={18} aria-hidden />
                 <span className={s.iconOnly ? "sr-only" : "tab-label"}>{t(s.label)}</span>
                 {dot ? <span className="tab-dot" title={t("New messages")} /> : null}
+                {dms ? (
+                  <span className="count-badge tab-count" title={t.n(dms, "{n} new direct message", "{n} new direct messages")}>
+                    {dms > 9 ? "9+" : dms}
+                  </span>
+                ) : null}
               </Link>
             );
           })}

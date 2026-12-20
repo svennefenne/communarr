@@ -73,5 +73,6 @@ export interface SiteInfo {
 export interface Boot {
   me: Me | null;
   site: SiteInfo;
-  counts: { notifications: number; chat: number; rooms: Record<number, number> };
+  /** rooms: each room's unread messages; chat: how many rooms have some; dms: the direct messages among them */
+  counts: { notifications: number; chat: number; rooms: Record<number, number>; dms: number[] };
 }
